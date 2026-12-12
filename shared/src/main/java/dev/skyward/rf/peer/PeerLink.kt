@@ -22,6 +22,13 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class PeerLink(val address: String, val central: Boolean) {
 
+    /**
+     * The mission key this link seals with, or null for an open link. Set per link, like the
+     * MTU: a chain can carry one phone that has the key and one that does not.
+     */
+    @Volatile
+    var missionKey: ByteArray? = null
+
     /** The far end's name, for the status line. */
     @Volatile
     var name: String = ""
@@ -104,7 +111,10 @@ class PeerLink(val address: String, val central: Boolean) {
      * left holding half a message.
      */
     fun offer(message: PeerProtocol.Message): Boolean {
-        val bytes = PeerProtocol.encode(message).toByteArray(Charsets.UTF_8)
+        val plain = PeerProtocol.encode(message).toByteArray(Charsets.UTF_8)
+        val bytes = missionKey?.let { key ->
+            dev.skyward.rf.fr.MissionCrypto.seal(plain, key) ?: return false
+        } ?: plain
         if (bytes.size > cap) return false
         val split = PeerFrames.split(bytes, payload, frames.incrementAndGet() and 0xFF)
         if (split.isEmpty()) return false

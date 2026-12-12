@@ -46,6 +46,16 @@
     <!-- Watcher: the phone's own speech recogniser, once the Setup switch is turned on. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Mission service: keeps GPS, RF logging, the BLE peer link and the Watcher alive
+         when the screen goes off. Location and the connected BLE link are the two types it
+         uses, each with its own Android 14 permission. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- QR mission key: a photo of the code on the command laptop or lead phone. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <!-- Peer link: both phones advertise the service and connect to each other. -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADVERTISE"
@@ -101,6 +111,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".fr.MissionService"
+            android:exported="false"
+            android:foregroundServiceType="location|connectedDevice"
+            android:stopWithTask="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

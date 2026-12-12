@@ -131,6 +131,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
         // as one list rather than two pane lists that scroll apart.
         val appItems: LazyListScope.() -> Unit = {
                     item { Spacer(Modifier.height(6.dp)) }
+                    item { ResponderCard(c, settings) }
                     item { DataFolderCard(c) }
                     item {
                         SectionCard(title = "Satellites", trailing = "${c.sat.cachedCount()} TLEs") {

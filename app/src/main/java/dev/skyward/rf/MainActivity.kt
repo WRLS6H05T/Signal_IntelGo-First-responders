@@ -33,8 +33,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        container.stopScanning()
-        container.logged.save()
-        container.signalLog.save()
+        // With the mission service running the radios keep going and the process stays alive;
+        // without it the old behaviour stands, so a phone in a pocket is not scanning for
+        // nothing.
+        container.onUiStopped()
     }
 }

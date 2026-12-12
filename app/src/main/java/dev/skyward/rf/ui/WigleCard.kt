@@ -104,6 +104,10 @@ fun WigleCard(c: Container) {
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallAction(if (busy) "WORKING" else "UPLOAD CSV", Sky.cyan) {
+                if (c.settings.responderEnabled && !c.settings.wigleUploadAllowed) {
+                    status = "Public upload is off in responder mode. Turn it on in the responder card."
+                    return@SmallAction
+                }
                 keyed { user, key ->
                     val out = c.wigle.upload(
                         csv = c.signalLog.exportWigleCsv(),

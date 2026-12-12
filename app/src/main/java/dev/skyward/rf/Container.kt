@@ -1,6 +1,7 @@
 package dev.skyward.rf
 
 import android.content.Context
+import android.os.Build
 import dev.skyward.rf.core.FileStore
 import dev.skyward.rf.core.LatLon
 import dev.skyward.rf.core.Layer
@@ -11,6 +12,15 @@ import dev.skyward.rf.core.Settings
 import dev.skyward.rf.core.SettingsStore
 import dev.skyward.rf.core.Units
 import dev.skyward.rf.core.VoiceStyles
+import dev.skyward.rf.fr.CommandChannel
+import dev.skyward.rf.fr.CommandKind
+import dev.skyward.rf.fr.CommandMessage
+import dev.skyward.rf.fr.MissionCrypto
+import dev.skyward.rf.fr.MissionPreset
+import dev.skyward.rf.fr.MissionPresets
+import dev.skyward.rf.fr.MissionService
+import dev.skyward.rf.fr.TeamSignal
+import dev.skyward.rf.fr.TrackExport
 import dev.skyward.rf.voice.WatcherVoice
 import dev.skyward.rf.location.LocationTracker
 import dev.skyward.rf.net.IssCrew
@@ -45,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -234,6 +245,174 @@ class Container(context: Context) {
     /** Hands-free Watcher: one wake word, the phone's own recogniser and speaker. */
     val voice = WatcherVoice(appContext)
 
+    // ---------------- first responder ----------------
+
+    /** The team picture from the command router. */
+    val commandLink = CommandChannel()
+    val teamPositions = MutableStateFlow<List<CommandMessage>>(emptyList())
+    val teamWatches = MutableStateFlow<List<CommandMessage>>(emptyList())
+    val foxTargets = MutableStateFlow<List<CommandMessage>>(emptyList())
+
+    /** What the team said about itself: the desk's roll-call requests, newest last. */
+    val teamAlerts = MutableStateFlow<List<CommandMessage>>(emptyList())
+
+    private var commandSig = ""
+    private val watchSentAt = HashMap<String, Long>()
+
+    /** The team badge, empty when none is set. */
+    fun teamTag(): String = settingsStore.current.responderTeam.trim()
+
+    fun teamColorInt(): Int = runCatching {
+        android.graphics.Color.parseColor(settingsStore.current.responderColor)
+    }.getOrDefault(0xFF22D3EE.toInt())
+
+    /** The key every link uses: null when encryption is off or no valid key is loaded. */
+    fun missionKeyBytes(): ByteArray? {
+        val cfg = settingsStore.current
+        if (!cfg.encryptLinks) return null
+        return MissionCrypto.decodeKey(cfg.missionKey)
+    }
+
+    private fun commandSignature(): String {
+        val cfg = settingsStore.current
+        return listOf(cfg.commandBroker, cfg.commandTopic, cfg.responderTeam, cfg.missionKey, cfg.encryptLinks)
+            .joinToString("|")
+    }
+
+    private fun startCommandSync() {
+        val cfg = settingsStore.current
+        if (cfg.responderTeam.isBlank() || cfg.commandBroker.isBlank()) return
+        val sig = commandSignature()
+        if (sig == commandSig && commandLink.isRunning()) return
+        commandSig = sig
+        commandLink.stop()
+        commandLink.start(cfg.commandBroker, cfg.commandTopic, cfg.responderTeam, missionKeyBytes()) { m ->
+            onCommand(m)
+        }
+    }
+
+    private fun stopCommandSync() {
+        commandSig = ""
+        commandLink.stop()
+    }
+
+    private fun onCommand(m: CommandMessage) {
+        when (m.kind) {
+            CommandKind.POSITION -> teamPositions.update { rows ->
+                (rows.filterNot { it.unit == m.unit } + m).takeLast(24)
+            }
+            CommandKind.WATCH -> teamWatches.update { (it + m).takeLast(100) }
+            CommandKind.STATUS -> teamAlerts.update { rows ->
+                (rows.filterNot { it.unit == m.unit } + m).takeLast(32)
+            }
+            CommandKind.FOX -> foxTargets.update { rows ->
+                (rows.filterNot { it.unit == m.unit } + m).takeLast(16)
+            }
+        }
+    }
+
+    /** The status this phone repeats with every position; blank until one is set. */
+    @Volatile
+    private var myStatus: String = ""
+
+    /**
+     * Sets this phone's status and sends it at once. It travels with every later position too,
+     * so the desk keeps reading it fresh instead of holding one old line.
+     */
+    fun setStatus(code: String): Boolean {
+        val clean = code.trim().lowercase()
+        myStatus = if (TeamSignal.isValid(clean) && clean != TeamSignal.ROLL_CALL) clean else ""
+        return publishPosition()
+    }
+
+    /** The status this phone last set, for the card to show. */
+    fun ownStatus(): String = myStatus
+
+    /**
+     * Writes the team positions heard so far as CSV, for the after-action record.
+     * Null when there is nothing to write, so the card can say so instead of saving a file
+     * with only a header in it.
+     */
+    fun exportTeamTrack(): String? {
+        val rows = teamPositions.value
+        if (rows.isEmpty()) return null
+        val dir = File(rootData, "tracks").apply { mkdirs() }
+        val file = File(dir, "team-track-${System.currentTimeMillis()}.csv")
+        return runCatching {
+            file.writeText(TrackExport.csv(rows))
+            file.absolutePath
+        }.getOrNull()
+    }
+
+    /** This phone's own position, sent to the team. False when the router is down. */
+    fun publishPosition(): Boolean {
+        val cfg = settingsStore.current
+        val here = _observer.value ?: return false
+        return commandLink.publish(
+            CommandMessage(
+                kind = CommandKind.POSITION,
+                team = cfg.responderTeam,
+                unit = Build.MODEL ?: "phone",
+                name = Build.MODEL ?: "phone",
+                lat = here.lat,
+                lon = here.lon,
+                at = System.currentTimeMillis(),
+                color = cfg.responderColor,
+                accuracyM = phoneAccuracyM,
+                status = myStatus,
+            ),
+        )
+    }
+
+    /** The active fox target, sent while it is switched on. */
+    fun publishFox(): Boolean {
+        val cfg = settingsStore.current
+        if (!cfg.foxActive) return false
+        // A target with no coordinates is not a target: publishing 0,0 would put a fox in
+        // the Gulf of Guinea on every desk that is listening.
+        if (cfg.foxLat == 0.0 && cfg.foxLon == 0.0) return false
+        return commandLink.publish(
+            CommandMessage(
+                kind = CommandKind.FOX,
+                team = cfg.responderTeam,
+                unit = Build.MODEL ?: "phone",
+                name = cfg.foxLabel.ifBlank { "Fox" },
+                lat = cfg.foxLat,
+                lon = cfg.foxLon,
+                at = System.currentTimeMillis(),
+                label = cfg.foxLabel.ifBlank { "FOX" },
+                color = cfg.responderColor,
+            ),
+        )
+    }
+
+    /**
+     * The responder switches own their links: the peer key follows the mission key, the
+     * foreground service follows the keep-running switch, and the router follows its own.
+     */
+    init {
+        scope.launch {
+            settingsStore.state.collect { cfg ->
+                peer.setMissionKey(missionKeyBytes())
+                if (!running) return@collect
+                if (cfg.keepRunning && cfg.responderEnabled) {
+                    MissionService.start(appContext)
+                } else {
+                    MissionService.stop(appContext)
+                }
+                if (!cfg.offlineMode) {
+                    if (cfg.peerEnabled && !peer.isRunning()) peer.start()
+                    if (!cfg.peerEnabled && peer.isRunning()) peer.stop()
+                }
+                if (cfg.commandSyncEnabled && cfg.responderEnabled && !cfg.offlineMode) {
+                    startCommandSync()
+                } else {
+                    stopCommandSync()
+                }
+            }
+        }
+    }
+
     /** A watch alert is worth hearing once, then not again for a while. */
     private val alertGapMs = 8_000L
     private val alertRepeatMs = 5 * 60_000L
@@ -420,6 +599,11 @@ class Container(context: Context) {
     /** The last real handset fix, so board GPS is only ever a stand-in for it. */
     @Volatile
     private var phoneFix: LatLon? = null
+
+    /** The accuracy that belongs to [phoneFix]; null until the first fix and on a phone
+     *  that reports none. Sent with every position so the receiver can draw the error. */
+    @Volatile
+    private var phoneAccuracyM: Double? = null
 
     init {
         // Two devices on one network share what each of them can see: the other phone's sweeps
@@ -614,7 +798,11 @@ class Container(context: Context) {
                 } ?: return@collect
                 announced["${hit.kind.name}:${hit.id}"] = now
                 lastAlert = now
-                voice.speak(Watcher.alert(hit), glitch = true)
+                if (cfg.responderEnabled) {
+                    voice.speak(Watcher.responderAlert(hit))
+                } else {
+                    voice.speak(Watcher.alert(hit), glitch = true)
+                }
             }
         }
     }
@@ -710,6 +898,7 @@ class Container(context: Context) {
             ),
             // The choice is read when it speaks, so a change in Setup is heard on the next one.
             settingsStore.current.watcherReportStyle,
+            settingsStore.current.responderEnabled,
         )
     }
 
@@ -765,6 +954,7 @@ class Container(context: Context) {
             minutes,
             sightings = recentAlerts.filter { it.first >= since }.map { it.second },
             style = settingsStore.current.watcherReportStyle,
+            responder = settingsStore.current.responderEnabled,
         )
     }
 
@@ -786,7 +976,14 @@ class Container(context: Context) {
             sdr.setCentre(settingsStore.current.sdrCenterMhz)
             sdr.start()
         }
+        peer.setMissionKey(missionKeyBytes())
         if (settingsStore.current.peerEnabled && !settingsStore.current.offlineMode) peer.start()
+        if (settingsStore.current.keepRunning && settingsStore.current.responderEnabled) {
+            MissionService.start(appContext)
+        }
+        if (settingsStore.current.commandSyncEnabled && settingsStore.current.responderEnabled) {
+            startCommandSync()
+        }
         airspace.start()
         // The layers the map opens with are on, so their feeds start with it: a layer that is on
         // must never be left sitting over an empty feed. Satellites come from the tick loop and
@@ -843,6 +1040,7 @@ class Container(context: Context) {
             location.fix.collect { fix ->
                 if (fix == null) return@collect
                 phoneFix = LatLon(fix.lat, fix.lon)
+                phoneAccuracyM = fix.accuracyM.toDouble()
                 _observer.value = LatLon(fix.lat, fix.lon)
                 signalLog.record(
                     // Only this handset's own findings: a peer's or a board's networks are
@@ -887,6 +1085,40 @@ class Container(context: Context) {
             }
         }
 
+        // Command router: the unit picture, the watch hits and the active fox target. Ten
+        // seconds is faster than a person checks a map and slower than a battery complains.
+        scope.launch {
+            while (true) {
+                delay(10_000)
+                val cfg = settingsStore.current
+                if (!running || !cfg.commandSyncEnabled || !cfg.responderEnabled || cfg.offlineMode) {
+                    continue
+                }
+                publishPosition()
+                publishFox()
+                val now = System.currentTimeMillis()
+                for (w in airspace.state.value.watch) {
+                    val key = "${w.kind.name}:${w.id}"
+                    if (now - (watchSentAt[key] ?: 0L) < 60_000L) continue
+                    watchSentAt[key] = now
+                    commandLink.publish(
+                        CommandMessage(
+                            kind = CommandKind.WATCH,
+                            team = cfg.responderTeam,
+                            unit = Build.MODEL ?: "phone",
+                            name = w.name,
+                            lat = w.lat,
+                            lon = w.lon,
+                            at = now,
+                            label = w.kind.label,
+                            rssi = w.rssi,
+                            color = cfg.responderColor,
+                        ),
+                    )
+                }
+            }
+        }
+
         // Persist the logged registry periodically while the app runs.
         scope.launch {
             while (true) {
@@ -905,8 +1137,75 @@ class Container(context: Context) {
         return file.absolutePath
     }
 
+    /**
+     * The screen went away. With the mission running the radios stay on; without it they stop
+     * as they always did, so a phone in a pocket is not scanning for nothing.
+     */
+    fun onUiStopped() {
+        logged.save()
+        signalLog.save()
+        if (settingsStore.current.keepRunning && settingsStore.current.responderEnabled) return
+        stopScanning()
+    }
+
     fun stopScanning() {
         rf.stopAll()
+    }
+
+    /** One tap: the switches a mode needs, and the radios those switches imply. */
+    fun applyPreset(preset: MissionPreset) {
+        settingsStore.update { MissionPresets.apply(it, preset) }
+        when (preset) {
+            MissionPreset.INCIDENT -> {
+                rf.startAll()
+                if (settingsStore.current.gpsEnabled) location.start()
+            }
+            MissionPreset.SAR_RECON -> {
+                rf.startAll()
+                if (settingsStore.current.gpsEnabled) location.start()
+                wardrive.start()
+            }
+            MissionPreset.SILENT -> {
+                wardrive.stop()
+                rf.stopAll()
+                peer.stop()
+                mesh.stop()
+                stopCommandSync()
+            }
+        }
+    }
+
+    /**
+     * One tap: the mission goes.
+     *
+     * Drives, the signal log, the entity table, shared intel, the router picture and the
+     * mission key are removed. Settings that are not about the mission stay, and the phones
+     * fall back to an open peer link because the key is gone.
+     */
+    fun purgeMissionData() {
+        MissionService.stop(appContext)
+        stopCommandSync()
+        runCatching { peer.stop() }
+        runCatching { wardrive.stop() }
+        runCatching { rf.stopAll() }
+        runCatching { cell.clear() }
+        teamPositions.value = emptyList()
+        teamAlerts.value = emptyList()
+        myStatus = ""
+        teamWatches.value = emptyList()
+        foxTargets.value = emptyList()
+        watchSentAt.clear()
+        logged.clear()
+        signalLog.clear()
+        peerEntities.value = emptyList()
+        runCatching { peerIntel.clear() }
+        for (name in listOf("logged", "signals", "wardrives", "peer", "wigle", "sdr", "tracks")) {
+            runCatching { File(rootData, name).deleteRecursively() }
+        }
+        runCatching { wardrive.refreshSessions() }
+        settingsStore.update {
+            it.copy(missionKey = "", foxActive = false, foxLabel = "", foxLat = 0.0, foxLon = 0.0)
+        }
     }
 
     /**

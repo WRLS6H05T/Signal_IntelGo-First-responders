@@ -419,6 +419,40 @@ subscribes, draws the same key as a QR, and lists the team, the hits and the fox
 When the Wi-Fi link is gone the BLE peer link still carries the phone's fix, so a team that
 drives out of coverage does not disappear.
 
+### 3D team map on the desk
+
+The desk's **MAP** opens as a tilted perspective view of the ground around the observer: a
+one-kilometre grid, range rings, and a pin for every unit, every watch hit and the active fox
+target. Each pin stands on its fix and carries its unit name and distance; a drive picked in
+Setup is drawn underneath in the colour of the signal at each fix. Drag to turn the view, use
+the buttons to turn in steps, change the range or reset, and press **FLAT** for the globe and
+the street tiles. The map is built around the observer in Setup, or the first team position
+when no observer is set.
+
+### Status, help and roll call
+
+The card has four fixed status buttons (**EN ROUTE**, **ON SCENE**, **CLEAR**) and four fixed
+asks (**NEED WATER**, **NEED MEDICAL**, **HOLD POSITION**, **ALL CLEAR**). No typing with
+gloves. The status rides with every position, so the desk always reads a fresh one and the
+team list on each phone shows the same words.
+
+**HOLD 3s · HELP** is the emergency button. A three-second hold sends this phone's position,
+accuracy and the help status at once; it is the same guard a portable radio's emergency button
+uses, so a pocket cannot call for help. Help repeats with every position until the responder
+sets another status, and the desk draws that pin in red. A phone with no broker shows
+**NOT SENT — NO BROKER** and keeps working alone.
+
+**ROLL CALL** on the desk sends one request on the team topic. Every phone shows
+**COMMAND ASKS FOR ROLL CALL** with a **CREW SAFE** button while the request is under a minute
+old. The request carries no position, so the desk never appears as a unit on its own map.
+
+### Team track export
+
+**SAVE TRACK** writes the team picture to `data/tracks/team-track-<time>.csv`: one row per unit
+with its status, position, accuracy and report time (epoch milliseconds). The router keeps the
+last report per unit, so the file says what the desk knew at the moment of the save. An
+after-action review can open it in a spreadsheet without this app.
+
 ### Blue force and targets
 
 Agency equipment - Axon body cameras, TASERs, patrol-car routers and radio access points - is
@@ -429,8 +463,8 @@ label for the operator, not a claim about the owner of a radio.
 ### Purge
 
 **PURGE MISSION DATA** stops the router, the peer link and the drive, then removes the drives,
-the signal log, the logged entities, shared team intel, WiGLE downloads, SDR captures and the
-mission key. Wired copies in `Documents/SignalIntelGo` are not touched.
+the signal log, the logged entities, shared team intel, track files, WiGLE downloads, SDR
+captures and the mission key. Wired copies in `Documents/SignalIntelGo` are not touched.
 
 ## Known limits
 

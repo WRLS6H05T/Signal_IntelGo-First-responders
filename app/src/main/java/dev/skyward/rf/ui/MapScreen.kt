@@ -1192,6 +1192,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
         )
 
         val peer by c.peer.state.collectAsState()
+        val command by c.commandLink.state.collectAsState()
         val usbBoards by c.esp32Usb.state.collectAsState()
         val espNodes by c.esp32.state.collectAsState()
         val hardware = remember(usbBoards, espNodes, sky.mesh) {
@@ -1228,6 +1229,26 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // The phone does not stop when the broker is gone. This bar says so in the place
+            // the other mission bars sit, and never with a dialog.
+            if (settings.responderEnabled && settings.commandSyncEnabled && !command.connected) {
+                Row(
+                    Modifier
+                        .width(statusWidth)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Sky.warn.copy(alpha = 0.14f))
+                        .border(1.dp, Sky.warn.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "NO BROKER · working alone",
+                        color = Sky.warn,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             if (peer.running) {
                 StatusCard(title = "PEER", accent = Sky.cyan, modifier = Modifier.width(StatusCardWidth)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

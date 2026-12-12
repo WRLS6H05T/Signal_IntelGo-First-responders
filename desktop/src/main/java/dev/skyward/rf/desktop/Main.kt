@@ -10,6 +10,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import dev.skyward.rf.desktop.DeskSettings
+import dev.skyward.rf.desktop.fr.DeskMission
 import dev.skyward.rf.desktop.hardware.SensorHost
 import dev.skyward.rf.desktop.peer.DeskPeer
 import dev.skyward.rf.desktop.wardrive.DeskDrives
@@ -79,6 +80,13 @@ fun main() = application {
             LaunchedEffect(cfg.peerEnabled) {
                 if (cfg.peerEnabled) peer.start() else peer.stop()
             }
+            LaunchedEffect(
+                cfg.commandSyncEnabled,
+                cfg.commandBroker,
+                cfg.commandTopic,
+                cfg.responderTeam,
+                cfg.missionKey,
+            ) { DeskMission.apply(cfg) }
             CommandCenter(host, recorder, sky, settings, peer, usb)
         }
     }

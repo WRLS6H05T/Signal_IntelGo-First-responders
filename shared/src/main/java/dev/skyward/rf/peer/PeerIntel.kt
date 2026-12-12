@@ -49,6 +49,16 @@ class PeerIntel(private val store: FileStore, private val keep: Int = KEEP) {
         store.read<List<Shared>>(FILE)?.forEach { table[it.entity.key] = it }
     }
 
+    /** Drops everything held, for a mission purge. */
+    fun clear() {
+        synchronized(lock) {
+            table.clear()
+            generation++
+            dirty = true
+        }
+        saveIfDirty()
+    }
+
     /** The intel held now, oldest first. */
     fun all(): List<PeerProtocol.Entity> = synchronized(lock) { table.values.map { it.entity } }
 

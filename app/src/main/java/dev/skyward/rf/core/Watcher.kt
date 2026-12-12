@@ -254,7 +254,12 @@ object Watcher {
      * Whether recording is armed is not part of it. "Logging is off" three words before the
      * sign-off was heard as a second goodbye, and what has been collected is the news anyway.
      */
-    fun intelReport(r: ReportInput, style: String = STYLE_BOTH): String {
+    fun intelReport(
+        r: ReportInput,
+        style: String = STYLE_BOTH,
+        responder: Boolean = false,
+    ): String {
+        if (responder) return responderReport(r)
         // No name in the text: the voice pacing is the delivery, and the Watcher is the only one.
         val sb = StringBuilder("Intel report. ")
         if (wantsIntel(style)) {
@@ -279,7 +284,20 @@ object Watcher {
         windowMinutes: Int,
         sightings: List<WatchView> = r.sightings,
         style: String = STYLE_BOTH,
+        responder: Boolean = false,
     ): String {
+        if (responder) {
+            val sb = StringBuilder(responderReport(r)).append(' ')
+            sb.append("Alert sightings. ")
+            val window = count(windowMinutes, "minute")
+            if (sightings.isEmpty()) {
+                sb.append("None in the last $window.")
+            } else {
+                sb.append(count(sightings.size, "sighting")).append(" in the last $window. ")
+                sb.append(sightings.take(3).joinToString(", ") { responderAlert(it) })
+            }
+            return sb.toString()
+        }
         val sb = StringBuilder()
         when {
             !wantsEntities(style) -> {
@@ -308,6 +326,35 @@ object Watcher {
             val lines = sightings.take(3).map { "${it.kind.spoken}, ${strength(it.rssi)}" }
             sb.append(lines.joinToString(", ")).append('.')
         }
+        return sb.toString()
+    }
+
+    /**
+     * A watch hit in responder wording: which side it is on first, then the kind and the
+     * signal. No glitch and no filler, because this is read while moving.
+     */
+    fun responderAlert(hit: WatchView): String {
+        val side = if (BlueForce.of(hit.kind) == Allegiance.TARGET) "Target" else "Blue force"
+        return "$side. ${hit.kind.spoken}. Signal ${strength(hit.rssi)}."
+    }
+
+    /**
+     * The situation report: blue force and targets first, then the radio picture and the
+     * drive. Short lines, one idea each.
+     */
+    fun responderReport(r: ReportInput): String {
+        val sb = StringBuilder("Situation report. ")
+        val blue = BlueForce.count(r.watches, Allegiance.BLUE_FORCE)
+        val targets = BlueForce.count(r.watches, Allegiance.TARGET)
+        sb.append("Blue force: $blue. Targets: $targets. ")
+        sb.append(count(r.wifi, "Wi-Fi network"))
+        sb.append(", ${count(r.ble, "Bluetooth device")}")
+        sb.append(", ${count(r.sats, "satellite")} in range. ")
+        sb.append(if (r.gps) "GPS fix held. " else "No GPS fix. ")
+        sb.append(
+            if (r.logging) "Logging on, ${Units.distance(r.km, r.unit, 1)} so far."
+            else "Logging off.",
+        )
         return sb.toString()
     }
 

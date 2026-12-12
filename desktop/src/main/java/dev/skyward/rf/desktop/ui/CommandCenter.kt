@@ -472,6 +472,11 @@ private fun MapPane(
     // sized from the pane rather than by weight: as weighted siblings the globe took the whole
     // remainder and pushed the telemetry column past the right edge of the window.
     BoxWithConstraints(modifier.fillMaxSize()) {
+    // The responder edition opens on the 3D team map; FLAT is the globe and the street tiles.
+    var threeD by remember { mutableStateOf(true) }
+    val team by dev.skyward.rf.desktop.fr.DeskMission.positions.collectAsState()
+    val teamWatches by dev.skyward.rf.desktop.fr.DeskMission.watches.collectAsState()
+    val teamFoxes by dev.skyward.rf.desktop.fr.DeskMission.foxes.collectAsState()
     val railWidth = 280.dp
     val panelWidth = if (maxWidth >= 900.dp) 320.dp else 250.dp
     val mapWidth = maxWidth - railWidth - panelWidth - 2.dp
@@ -513,24 +518,55 @@ private fun MapPane(
             )
         }
         VerticalHairline()
-        MapView(
-            // Whatever the two fixed columns did not take. A weight here let the globe claim the
-            // whole row and carry the telemetry column off the right edge: inside the row the
-            // compass box stops being the implicit receiver, so the width is computed above.
-            modifier = Modifier.width(mapWidth).fillMaxHeight(),
-            sats = skyState.sats,
-            aircraft = skyState.aircraft,
-            mesh = skyState.mesh,
-            drones = skyState.drones,
-            boards = boards.filter { it.connected },
-            observer = skyState.observer,
-            layers = layers,
-            onLayer = onLayer,
-            spin = spin,
-            onSpin = onSpin,
-            track = drive,
-            focus = focus,
-        )
+        Box(Modifier.width(mapWidth).fillMaxHeight()) {
+            if (threeD) {
+                TeamMap3D(
+                    modifier = Modifier.fillMaxSize(),
+                    observer = skyState.observer,
+                    team = team,
+                    watches = teamWatches,
+                    foxes = teamFoxes,
+                    drive = drive,
+                    fallbackColor = Desk.cyan,
+                )
+            } else {
+                MapView(
+                    // Whatever the two fixed columns did not take. A weight here let the globe claim the
+                    // whole row and carry the telemetry column off the right edge: inside the row the
+                    // compass box stops being the implicit receiver, so the width is computed above.
+                    modifier = Modifier.fillMaxSize(),
+                    sats = skyState.sats,
+                    aircraft = skyState.aircraft,
+                    mesh = skyState.mesh,
+                    drones = skyState.drones,
+                    boards = boards.filter { it.connected },
+                    observer = skyState.observer,
+                    layers = layers,
+                    onLayer = onLayer,
+                    spin = spin,
+                    onSpin = onSpin,
+                    track = drive,
+                    focus = focus,
+                )
+            }
+            // The mode switch sits away from the 3D controls, in the opposite corner.
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .background(Desk.bg.copy(alpha = 0.85f), RoundedCornerShape(6.dp))
+                    .border(1.dp, Desk.line, RoundedCornerShape(6.dp))
+                    .clickable { threeD = !threeD }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    if (threeD) "FLAT" else "3D",
+                    color = Desk.cyan,
+                    fontSize = 11.sp,
+                    fontFamily = Desk.mono,
+                )
+            }
+        }
         VerticalHairline()
         Telemetry(
             modifier = Modifier.width(panelWidth).fillMaxHeight(),
@@ -1378,6 +1414,10 @@ private fun SetupPane(
                 fontFamily = Desk.mono,
             )
         }
+        Spacer(Modifier.height(20.dp))
+        Hairline()
+        Spacer(Modifier.height(16.dp))
+        MissionCard(cfg, settings)
         Spacer(Modifier.height(20.dp))
         Hairline()
         Spacer(Modifier.height(16.dp))

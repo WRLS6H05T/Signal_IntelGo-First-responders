@@ -215,6 +215,19 @@ class BlePeer(private val context: Context) {
      */
     private val links = CopyOnWriteArrayList<PeerLink>()
 
+    /**
+     * The mission key every link seals with, or null for an open link. The key is applied to
+     * links that already exist as well as to new ones, so turning it on does not need a
+     * reconnect.
+     */
+    @Volatile
+    private var missionKey: ByteArray? = null
+
+    fun setMissionKey(key: ByteArray?) {
+        missionKey = key
+        for (link in links) link.missionKey = key
+    }
+
     /** The server's device per link address, so a notification can name one subscriber. */
     private val peripherals = ConcurrentHashMap<String, BluetoothDevice>()
 
@@ -421,6 +434,7 @@ class BlePeer(private val context: Context) {
                 if (linkFor(address) == null) {
                     val link = PeerLink(address, central = false)
                     link.name = runCatching { device?.name }.getOrNull().orEmpty()
+                    link.missionKey = missionKey
                     links.add(link)
                 }
                 if (device != null) peripherals[address] = device
@@ -460,7 +474,10 @@ class BlePeer(private val context: Context) {
             if (descriptor?.uuid == CCCD && address != null) {
                 // Per link. One slot meant the desk's subscription silenced the phone that had
                 // subscribed first, while both apps still reported a live link.
-                val link = linkFor(address) ?: PeerLink(address, central = false).also { links.add(it) }
+                val link = linkFor(address) ?: PeerLink(address, central = false).also {
+                    it.missionKey = missionKey
+                    links.add(it)
+                }
                 link.subscribed = mode != 0
             }
             if (responseNeeded) {
@@ -538,6 +555,7 @@ class BlePeer(private val context: Context) {
                 stopScanning()
                 val link = (address?.let { linkFor(it) }) ?: PeerLink(address.orEmpty(), central = true).also {
                     it.name = runCatching { g?.device?.name }.getOrNull().orEmpty()
+                    it.missionKey = missionKey
                     links.add(it)
                 }
                 g?.device?.let { device -> if (address != null) peripherals[address] = device }
@@ -711,7 +729,12 @@ class BlePeer(private val context: Context) {
         // This link's assembler. One for the whole phone spliced the frames of two centrals: every
         // link numbers its first message 1, so the second message to finish was lost outright.
         val message = (link?.assembler ?: orphanFrames).add(bytes) ?: return
-        val decoded = PeerProtocol.decode(String(message, Charsets.UTF_8)) ?: return
+        // A link with a mission key accepts only sealed packets. A plain one arriving there is
+        // not this team's traffic, so it is dropped rather than trusted.
+        val plain = missionKey?.let { key ->
+            dev.skyward.rf.fr.MissionCrypto.open(message, key) ?: return
+        } ?: message
+        val decoded = PeerProtocol.decode(String(plain, Charsets.UTF_8)) ?: return
         received++
         // A whole message from the far end, so this link carries both ways. A link that has never
         // seen one while it has been writing is the one-way link the card now names.

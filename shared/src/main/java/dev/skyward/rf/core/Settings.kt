@@ -180,6 +180,42 @@ data class Settings(
      */
     val usbShareEnabled: Boolean = true,
     /**
+     * First-responder edition: one master switch that arms the team tools. Off leaves every
+     * other switch below in the state it was in, so a phone can be handed back.
+     */
+    val responderEnabled: Boolean = false,
+    /** The team badge: letters and digits, drawn with [responderColor]. */
+    val responderTeam: String = "",
+    /** The team colour as #RRGGBB, used by the badge and the notification. */
+    val responderColor: String = "#22D3EE",
+    /**
+     * The AES-256 mission key, URL-safe base64. It comes from a QR code on the command laptop
+     * or lead phone and is wiped by Purge Mission Data. Blank means the MPU links are open.
+     */
+    val missionKey: String = "",
+    /**
+     * Keep the mission alive with a foreground service: GPS fixes, RF logging, BLE peer sync
+     * and the Watcher keep running when the screen goes off or the phone is in a pocket.
+     */
+    val keepRunning: Boolean = false,
+    /** Seal the BLE peer link and the command router with the mission key. */
+    val encryptLinks: Boolean = true,
+    /** Command router: team positions, watch hits and fox targets over a local MQTT broker. */
+    val commandSyncEnabled: Boolean = false,
+    val commandBroker: String = "tcp://192.168.1.10:1883",
+    val commandTopic: String = "signalintel/v1",
+    /** Active fox hunt target, broadcast to the team while command sync is on. */
+    val foxLabel: String = "",
+    val foxLat: Double = 0.0,
+    val foxLon: Double = 0.0,
+    val foxActive: Boolean = false,
+    /**
+     * Whether the WiGLE upload button may send a drive to the public service. Off by default:
+     * a responder drive stays on the team's own equipment until someone deliberately
+     * publishes it.
+     */
+    val wigleUploadAllowed: Boolean = false,
+    /**
      * Whether the device switches have already been put back to off once for this install.
      *
      * A file written before the quiet start still says `on` for the aircraft feed, the boards and

@@ -22,6 +22,8 @@ dependencies {
     // because it is plain JVM code, so the desk and the phone read one mesh, not two.
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
     implementation("org.orekit:orekit:12.2.1")
+    // QR codes for the mission key: the same matrix is drawn by the phone and the desk.
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
 }
 

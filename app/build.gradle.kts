@@ -136,6 +136,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // QR mission key: the camera reads it, ZXing decodes the frame.
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+
     // SGP4/SDP4 orbit propagation (pure Java, TEME output; we do our own TEME -> WGS84).
     implementation("org.orekit:orekit:12.2.1")
 
