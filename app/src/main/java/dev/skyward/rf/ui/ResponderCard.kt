@@ -197,19 +197,19 @@ fun ResponderCard(c: Container, settings: Settings) {
             Text("MISSION PRESETS", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PresetButton(
-                    "INCIDENT",
+                    MissionPreset.INCIDENT.label,
                     Icons.Filled.Place,
                     Sky.danger,
                     selected = settings.commandSyncEnabled && settings.foxActive,
                 ) { c.applyPreset(MissionPreset.INCIDENT) }
                 PresetButton(
-                    "SAR RECON",
+                    MissionPreset.SAR_RECON.label,
                     Icons.Filled.PlayArrow,
                     Sky.mesh,
                     selected = drive.active,
                 ) { c.applyPreset(MissionPreset.SAR_RECON) }
                 PresetButton(
-                    "SILENT",
+                    MissionPreset.SILENT.label,
                     Icons.Filled.VisibilityOff,
                     Sky.textDim,
                     selected = settings.offlineMode,
@@ -563,29 +563,25 @@ fun ResponderCard(c: Container, settings: Settings) {
                 SmallAction("SET TARGET", Sky.warn) {
                     val lat = foxLat.trim().toDoubleOrNull()
                     val lon = foxLon.trim().toDoubleOrNull()
-                    foxNotice = when {
-                        lat == null || lon == null -> "NOT SENT — ENTER LAT AND LON"
-                        lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ->
-                            "NOT SENT — CHECK THE COORDINATES"
-                        else -> {
-                            c.settingsStore.update {
-                                it.copy(
-                                    foxActive = true,
-                                    foxLabel = foxLabel.trim(),
-                                    foxLat = lat,
-                                    foxLon = lon,
-                                )
-                            }
-                            if (c.publishFox()) "FOX SENT" else "NOT SENT — NO BROKER"
+                    if (lat == null || lon == null) {
+                        foxNotice = "NOT SENT — ENTER LAT AND LON"
+                    } else if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ||
+                        (lat == 0.0 && lon == 0.0)
+                    ) {
+                        foxNotice = "NOT SENT — CHECK THE COORDINATES"
+                    } else {
+                        c.settingsStore.update {
+                            it.copy(
+                                foxActive = true,
+                                foxLabel = foxLabel.trim(),
+                                foxLat = lat,
+                                foxLon = lon,
+                            )
                         }
+                        foxNotice = if (c.publishFox()) "FOX SENT" else "NOT SENT — NO BROKER"
                     }
                 }
             }
-            Text(
-                "SET TARGET sends the place now; the target repeats while the switch is on.",
-                color = Sky.textDim,
-                fontSize = 9.sp,
-            )
             if (foxNotice.isNotBlank()) {
                 Text(
                     foxNotice,
@@ -598,13 +594,13 @@ fun ResponderCard(c: Container, settings: Settings) {
             // this phone's own fix, for every fox the team has sent.
             if (foxes.isNotEmpty()) {
                 Text(
-                    "TO WALK TO",
+                    "RANGE TO FOXES",
                     color = Sky.textDim,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace,
                 )
                 for (f in foxes.sortedByDescending { it.at }.take(4)) {
-                    val aim = fix?.let { FoxHunt.bearing(it.lat, it.lon, f) }
+                    val aim = fix?.let { FoxHunt.rangeAndBearing(it.lat, it.lon, f) }
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -618,13 +614,8 @@ fun ResponderCard(c: Container, settings: Settings) {
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            if (aim != null) {
-                                "${FoxHunt.rangeLabel(aim.distanceM)} · " +
-                                    FoxHunt.compassLabel(aim.bearingDeg)
-                            } else {
-                                "needs a GPS fix"
-                            },
-                            color = if (aim != null) Sky.warn else Sky.textDim,
+                            aim ?: "range unknown",
+                            color = aim?.let { Sky.warn } ?: Sky.textDim,
                             fontSize = 9.sp,
                             fontFamily = FontFamily.Monospace,
                         )
