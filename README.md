@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest"><b>Download</b></a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/releases">Releases</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/issues">Issues</a>
+    <a href="https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest"><b>Download</b></a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/releases">Releases</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/issues">Issues</a>
   </p>
 
 </div>
@@ -33,7 +33,6 @@ scale** by how strong the best signal was at each fix.
 
 - [Overview](#overview)
 - [Install](#install)
-- [Screenshots](#screenshots)
 - [The colour language](#the-colour-language)
 - [Zoom behaviour](#zoom-behaviour)
 - [Data sources](#data-sources)
@@ -67,30 +66,9 @@ Each build is attached under [Releases](https://github.com/WRLS6H05T/Signal_Inte
 
 ---
 
-## Screenshots
-
-| Map | LIVE |
-| --- | --- |
-| ![Map with the PEER, ESP32 and INTEL boxes](docs/screenshots/signal-intelgo-1.png) | ![The LIVE strip and signal distribution](docs/screenshots/signal-intelgo-2.png) |
-| Three sources on one screen: the PEER box carries the linked handset's own scan and fix, the ESP32 box the board on the USB lead, and the INTEL tab the 1511 entries behind them, over a greyscale basemap that leaves RF colour as the only colour meaning anything. | Points, distance, best level, networks and devices heard, what is logged, and the five bins that fill as a drive goes on. |
-
-| Globe | Setup: satellites |
-| --- | --- |
-| ![Globe zoom](docs/screenshots/signal-intelgo-3.png) | ![Satellite groups and entity colour](docs/screenshots/signal-intelgo-4.png) |
-| Zoomed out the map becomes the lit sphere: satellites sky blue, logged entities violet with a halo, the phone's own fix a ringed marker, and SPIN stepping the orbit. | The data folder printed as a plain path so a drive can be copied off, 11,090 Celestrak element sets with a switch per group, and the entity palette. |
-
-| Two devices | Logged |
-| --- | --- |
-| ![Two devices over BLE](docs/screenshots/signal-intelgo-5.png) | ![Logged entities and signals](docs/screenshots/signal-intelgo-6.png) |
-| The phone set to HOST keeps the globe and pushes its scan, map and layer settings to the linked handset, which wardrives on its own; permissions sit underneath. | What a session adds up to: 2,266 entities and 120 placed signals, with CSV, GeoJSON and WIGLE KML going out. |
-
----
-
 ## The colour language
 
-Two colours systems, deliberately separate:
-
-**1. Drive path / RF dots — signal strength (weak → strong)**
+**Drive path / RF dots — signal strength (weak → strong)**
 
 | Bin | Colour | Typical RSSI |
 | --- | --- | --- |
@@ -106,15 +84,7 @@ the destination fix, so the path reads red where coverage was poor and green whe
 The scale is RdYlGn 5-class — the same palette used on wardriving maps, so it stays legible
 in daylight. Adjacent fixes are also drawn as dots at street zoom.
 
-**2. Logged entities — violet (`#C084FC`)**
-
-Anything captured *while recording* (or via **LOG CURRENT SKY**) is stored in a persistent
-"logged" registry and drawn in violet instead of its layer colour, with a halo ring. The HUD
-shows a running `LOGGED n` count, and the Log tab breaks it down per layer. This is how a
-satellite or aircraft that has been logged is distinguishable at a glance from one merely
-in view.
-
-Layer colours when *not* logged: satellites sky-blue `#38BDF8`, aircraft white `#F8FAFC`,
+**Layer colours:** satellites sky-blue `#38BDF8`, aircraft white `#F8FAFC`,
 drones pink `#F472B6`, mesh nodes green `#34D399`, MeshCore repeaters lime `#A3E635`.
 
 Mesh nodes that sit on the same spot - within about ten metres, which no zoom can separate -
@@ -269,8 +239,6 @@ sensor boards are plugged into. It is the main console - the boards are linked h
 are assigned here, the session is recorded here - and the phone is what you carry when you leave
 the desk.
 
-![Desktop command centre](docs/screenshots/desktop-command-center.png)
-
 **Download the desk build:** every push publishes the desk on the same release as the phone, so
 [the latest release](https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest) carries both ends.
 The installer is named for its build - `Signal_IntelGo-Desktop-1.1.<build>-windows.msi`, or
@@ -413,11 +381,24 @@ The key is stored in the app's settings file on the phone. **PURGE MISSION DATA*
 
 Set a broker (`tcp://192.168.1.10:1883` on the vehicle or command router) and a topic prefix
 (`signalintel/v1`). The phone publishes its position every ten seconds, each watch hit once a
-minute and the active fox target, under `prefix/TEAM`. The desk's Setup has the same card: it
-subscribes, draws the same key as a QR, and lists the team, the hits and the fox targets.
+minute and the active fox target, under `prefix/TEAM`. **SET TARGET** sends the fox place at
+once; the switch repeats it every ten seconds. Every phone then lists each fox with the range
+and the compass bearing from its own fix, so a searcher can walk to it. The desk's Setup has
+the same card: it subscribes, draws the same key as a QR, and lists the team, the hits and the
+fox targets.
+
+Set the broker's own user name and password on both ends, and use `ssl://host:8883` when the
+broker has a certificate the phone trusts. A broker with no login lets any phone on the network
+read the team picture or post a help pin. A self-signed certificate is refused, so the team
+broker needs a real one.
 
 When the Wi-Fi link is gone the BLE peer link still carries the phone's fix, so a team that
 drives out of coverage does not disappear.
+
+While the broker itself is unreachable the phone holds its own position reports and sends them
+oldest first when the link returns, so a tunnel or a dead spot leaves no hole in the trail. Each
+held report keeps the time it was made. A report older than ten minutes is dropped, because it
+would draw the unit where it is not, and the card shows how many are waiting.
 
 ### 3D team map on the desk
 

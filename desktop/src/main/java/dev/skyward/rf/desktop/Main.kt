@@ -84,6 +84,8 @@ fun main() = application {
                 cfg.commandSyncEnabled,
                 cfg.commandBroker,
                 cfg.commandTopic,
+                cfg.commandUser,
+                cfg.commandPass,
                 cfg.responderTeam,
                 cfg.missionKey,
             ) { DeskMission.apply(cfg) }

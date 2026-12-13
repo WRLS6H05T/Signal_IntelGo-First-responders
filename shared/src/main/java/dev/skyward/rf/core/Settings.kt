@@ -202,8 +202,20 @@ data class Settings(
     val encryptLinks: Boolean = true,
     /** Command router: team positions, watch hits and fox targets over a local MQTT broker. */
     val commandSyncEnabled: Boolean = false,
+    /**
+     * `tcp://host:1883` on a plain LAN, `ssl://host:8883` when the broker has a certificate.
+     * An `ssl://` broker must present a certificate the phone already trusts: a self-signed
+     * one made on the command laptop is refused, by design.
+     */
     val commandBroker: String = "tcp://192.168.1.10:1883",
     val commandTopic: String = "signalintel/v1",
+    /**
+     * The broker's own login. Blank is an open broker, which is what let any phone on the
+     * network read the team picture and post a fake help pin. The password is stored in the
+     * same settings file as the key, so Purge Mission Data must go with it.
+     */
+    val commandUser: String = "",
+    val commandPass: String = "",
     /** Active fox hunt target, broadcast to the team while command sync is on. */
     val foxLabel: String = "",
     val foxLat: Double = 0.0,

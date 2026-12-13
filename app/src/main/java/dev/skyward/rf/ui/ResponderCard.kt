@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -50,6 +51,7 @@ import dev.skyward.rf.Container
 import dev.skyward.rf.core.Allegiance
 import dev.skyward.rf.core.BlueForce
 import dev.skyward.rf.core.Settings
+import dev.skyward.rf.fr.FoxHunt
 import dev.skyward.rf.fr.MissionCrypto
 import dev.skyward.rf.fr.MissionPreset
 import dev.skyward.rf.fr.MissionQrPayload
@@ -109,9 +111,13 @@ fun ResponderCard(c: Container, settings: Settings) {
     var tag by remember(settings.responderTeam) { mutableStateOf(settings.responderTeam) }
     var broker by remember(settings.commandBroker) { mutableStateOf(settings.commandBroker) }
     var topic by remember(settings.commandTopic) { mutableStateOf(settings.commandTopic) }
+    var user by remember(settings.commandUser) { mutableStateOf(settings.commandUser) }
+    var pass by remember(settings.commandPass) { mutableStateOf(settings.commandPass) }
     var foxLabel by remember(settings.foxLabel) { mutableStateOf(settings.foxLabel) }
     var foxLat by remember(settings.foxLat) { mutableStateOf(settings.foxLat.toString()) }
     var foxLon by remember(settings.foxLon) { mutableStateOf(settings.foxLon.toString()) }
+    var foxNotice by remember { mutableStateOf("") }
+    val foxes by c.foxTargets.collectAsState()
 
     val key = MissionCrypto.decodeKey(settings.missionKey)
     val blue = BlueForce.count(sky.watch, Allegiance.BLUE_FORCE)
@@ -283,7 +289,7 @@ fun ResponderCard(c: Container, settings: Settings) {
                 value = broker,
                 onValueChange = { broker = it },
                 label = { Text("Broker", fontSize = 11.sp) },
-                placeholder = { Text("tcp://192.168.1.10:1883", fontSize = 11.sp) },
+                placeholder = { Text("ssl://192.168.1.10:8883", fontSize = 11.sp) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -295,9 +301,31 @@ fun ResponderCard(c: Container, settings: Settings) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Broker user", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Broker password", fontSize = 11.sp) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SmallAction("APPLY", Sky.satellite) {
                     c.settingsStore.update {
-                        it.copy(commandBroker = broker.trim(), commandTopic = topic.trim())
+                        it.copy(
+                            commandBroker = broker.trim(),
+                            commandTopic = topic.trim(),
+                            commandUser = user.trim(),
+                            commandPass = pass,
+                        )
                     }
                 }
                 SmallAction("SEND NOW", Sky.cyan) {
@@ -306,7 +334,17 @@ fun ResponderCard(c: Container, settings: Settings) {
                 }
             }
             Text(
-                "${command.note} · ${command.sent} sent, ${command.received} received",
+                "A broker login keeps other phones out. ssl:// encrypts the link and needs a " +
+                    "certificate this phone already trusts.",
+                color = Sky.textDim,
+                fontSize = 9.sp,
+            )
+            // The ticker above redraws this line once a second, so a count that grew while
+            // the car was in a tunnel shows as soon as the fix is held.
+            val held = c.heldReports()
+            Text(
+                "${command.note} · ${command.sent} sent, ${command.received} received" +
+                    if (held > 0) " · $held held" else "",
                 color = if (command.connected) Sky.mesh else Sky.textDim,
                 fontSize = 9.sp,
             )
@@ -518,17 +556,86 @@ fun ResponderCard(c: Container, settings: Settings) {
                 )
                 Switch(
                     checked = settings.foxActive,
-                    onCheckedChange = { on ->
-                        c.settingsStore.update {
-                            it.copy(
-                                foxActive = on,
-                                foxLabel = foxLabel.trim(),
-                                foxLat = foxLat.toDoubleOrNull() ?: it.foxLat,
-                                foxLon = foxLon.toDoubleOrNull() ?: it.foxLon,
-                            )
-                        }
-                    },
+                    onCheckedChange = { on -> c.settingsStore.update { it.copy(foxActive = on) } },
                 )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallAction("SET TARGET", Sky.warn) {
+                    val lat = foxLat.trim().toDoubleOrNull()
+                    val lon = foxLon.trim().toDoubleOrNull()
+                    foxNotice = when {
+                        lat == null || lon == null -> "NOT SENT — ENTER LAT AND LON"
+                        lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ->
+                            "NOT SENT — CHECK THE COORDINATES"
+                        else -> {
+                            c.settingsStore.update {
+                                it.copy(
+                                    foxActive = true,
+                                    foxLabel = foxLabel.trim(),
+                                    foxLat = lat,
+                                    foxLon = lon,
+                                )
+                            }
+                            if (c.publishFox()) "FOX SENT" else "NOT SENT — NO BROKER"
+                        }
+                    }
+                }
+            }
+            Text(
+                "SET TARGET sends the place now; the target repeats while the switch is on.",
+                color = Sky.textDim,
+                fontSize = 9.sp,
+            )
+            if (foxNotice.isNotBlank()) {
+                Text(
+                    foxNotice,
+                    color = if (foxNotice.startsWith("NOT SENT")) Sky.danger else Sky.mesh,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
+            // A target is only a hunt once a searcher can walk to it: range and bearing from
+            // this phone's own fix, for every fox the team has sent.
+            if (foxes.isNotEmpty()) {
+                Text(
+                    "TO WALK TO",
+                    color = Sky.textDim,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                for (f in foxes.sortedByDescending { it.at }.take(4)) {
+                    val aim = fix?.let { FoxHunt.bearing(it.lat, it.lon, f) }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "FOX " + f.name.ifBlank { "target" },
+                            color = Sky.text,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (aim != null) {
+                                "${FoxHunt.rangeLabel(aim.distanceM)} · " +
+                                    FoxHunt.compassLabel(aim.bearingDeg)
+                            } else {
+                                "needs a GPS fix"
+                            },
+                            color = if (aim != null) Sky.warn else Sky.textDim,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                        Text(
+                            TeamFreshness.ageLabel(f.at, now),
+                            color = Sky.textDim,
+                            fontSize = 9.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.size(2.dp))

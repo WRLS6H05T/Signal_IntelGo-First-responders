@@ -9,10 +9,10 @@ import dev.skyward.rf.core.Settings
  * card shows the switches so nothing is hidden behind a button. Applying one never touches the
  * mission key or the team tag - those belong to the operator, not to a mode.
  */
-enum class MissionPreset(val label: String, val detail: String) {
-    INCIDENT("INCIDENT", "Fox hunt and team sync"),
-    SAR_RECON("SAR RECON", "Full 5-colour wardrive"),
-    SILENT("SILENT", "Low-RF and offline"),
+enum class MissionPreset(val label: String) {
+    INCIDENT("INCIDENT"),
+    SAR_RECON("SAR RECON"),
+    SILENT("SILENT"),
 }
 
 object MissionPresets {

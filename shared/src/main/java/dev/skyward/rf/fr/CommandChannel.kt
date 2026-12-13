@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
-import org.eclipse.paho.client.mqttv3.MqttCallback
+import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
 import org.eclipse.paho.client.mqttv3.MqttClient
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions
 import org.eclipse.paho.client.mqttv3.MqttMessage
@@ -45,12 +45,18 @@ class CommandChannel(private val clientId: String = "signalintel-" + UUID.random
     /**
      * Connects and subscribes. Returns false with a reason in [state] when the broker cannot
      * be reached, so the caller can show it instead of a silent switch.
+     *
+     * [user] and [pass] are the broker's own login, empty for a broker that asks for none.
+     * An `ssl://` broker encrypts the link and needs a certificate the handset already
+     * trusts; a self-signed one is refused rather than trusted on sight.
      */
     fun start(
         brokerUrl: String,
         topicPrefix: String,
         team: String,
         key: ByteArray?,
+        user: String = "",
+        pass: String = "",
         onMessage: (CommandMessage) -> Unit,
     ): Boolean {
         stop()
@@ -71,7 +77,39 @@ class CommandChannel(private val clientId: String = "signalintel-" + UUID.random
         return runCatching {
             val c = MqttClient(url, clientId, MemoryPersistence())
             client = c
-            c.setCallback(object : MqttCallback {
+            val secure = url.startsWith("ssl://", ignoreCase = true)
+            c.setCallback(object : MqttCallbackExtended {
+                /**
+                 * Paho reconnects on its own, and a clean session leaves nothing behind: the
+                 * broker forgot the subscription with the connection, and the client does not
+                 * restore it. The phone then reports connected for ever while delivering
+                 * nothing, which is exactly what a desk map that goes silent looks like. Every
+                 * automatic reconnect subscribes again here.
+                 */
+                override fun connectComplete(reconnect: Boolean, serverURI: String?) {
+                    if (!reconnect) return
+                    val where = topic
+                    if (where.isEmpty()) return
+                    runCatching { c.subscribe(where, 1) }
+                        .onSuccess {
+                            _state.update {
+                                it.copy(
+                                    running = true,
+                                    connected = true,
+                                    note = if (secure) "connected · ssl" else "connected",
+                                )
+                            }
+                        }
+                        .onFailure { e ->
+                            _state.update {
+                                it.copy(
+                                    connected = false,
+                                    note = "resubscribe failed: " + (e.message ?: "mqtt"),
+                                )
+                            }
+                        }
+                }
+
                 override fun connectionLost(cause: Throwable?) {
                     _state.update {
                         it.copy(connected = false, note = "link lost: ${cause?.message ?: "reconnecting"}")
@@ -93,10 +131,19 @@ class CommandChannel(private val clientId: String = "signalintel-" + UUID.random
                     isCleanSession = true
                     connectionTimeout = 10
                     keepAliveInterval = 30
+                    // A broker with a login refuses everybody else, so a second phone on the
+                    // network can no longer read the team picture or post a help pin.
+                    if (user.isNotBlank()) userName = user.trim()
+                    if (pass.isNotBlank()) password = pass.toCharArray()
                 },
             )
             c.subscribe(topic, 1)
-            _state.value = State(running = true, connected = true, note = "connected", topic = topic)
+            _state.value = State(
+                running = true,
+                connected = true,
+                note = if (secure) "connected · ssl" else "connected",
+                topic = topic,
+            )
             true
         }.getOrElse { err ->
             runCatching { client?.disconnect() }

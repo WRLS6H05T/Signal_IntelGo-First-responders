@@ -19,6 +19,7 @@ import dev.skyward.rf.fr.MissionCrypto
 import dev.skyward.rf.fr.MissionPreset
 import dev.skyward.rf.fr.MissionPresets
 import dev.skyward.rf.fr.MissionService
+import dev.skyward.rf.fr.PositionOutbox
 import dev.skyward.rf.fr.TeamSignal
 import dev.skyward.rf.fr.TrackExport
 import dev.skyward.rf.voice.WatcherVoice
@@ -259,6 +260,12 @@ class Container(context: Context) {
     private var commandSig = ""
     private val watchSentAt = HashMap<String, Long>()
 
+    /**
+     * Fixes made while the router was down, sent when it comes back. A tunnel is not a hole in
+     * the desk's trail, and the hold is in memory only: a restart is not a lost link.
+     */
+    private val heldFixes = PositionOutbox()
+
     /** The team badge, empty when none is set. */
     fun teamTag(): String = settingsStore.current.responderTeam.trim()
 
@@ -275,7 +282,15 @@ class Container(context: Context) {
 
     private fun commandSignature(): String {
         val cfg = settingsStore.current
-        return listOf(cfg.commandBroker, cfg.commandTopic, cfg.responderTeam, cfg.missionKey, cfg.encryptLinks)
+        return listOf(
+            cfg.commandBroker,
+            cfg.commandTopic,
+            cfg.commandUser,
+            cfg.commandPass.hashCode(),
+            cfg.responderTeam,
+            cfg.missionKey,
+            cfg.encryptLinks,
+        )
             .joinToString("|")
     }
 
@@ -286,14 +301,22 @@ class Container(context: Context) {
         if (sig == commandSig && commandLink.isRunning()) return
         commandSig = sig
         commandLink.stop()
-        commandLink.start(cfg.commandBroker, cfg.commandTopic, cfg.responderTeam, missionKeyBytes()) { m ->
-            onCommand(m)
-        }
+        commandLink.start(
+            cfg.commandBroker,
+            cfg.commandTopic,
+            cfg.responderTeam,
+            missionKeyBytes(),
+            cfg.commandUser,
+            cfg.commandPass,
+        ) { m -> onCommand(m) }
     }
 
     private fun stopCommandSync() {
         commandSig = ""
         commandLink.stop()
+        // A held fix belongs to the team and broker it was made on. A new team tag or a new
+        // broker means those rows are not this team's trail any more.
+        heldFixes.clear()
     }
 
     private fun onCommand(m: CommandMessage) {
@@ -325,9 +348,6 @@ class Container(context: Context) {
         return publishPosition()
     }
 
-    /** The status this phone last set, for the card to show. */
-    fun ownStatus(): String = myStatus
-
     /**
      * Writes the team positions heard so far as CSV, for the after-action record.
      * Null when there is nothing to write, so the card can say so instead of saving a file
@@ -344,24 +364,36 @@ class Container(context: Context) {
         }.getOrNull()
     }
 
-    /** This phone's own position, sent to the team. False when the router is down. */
+    /** How many fixes are waiting for the router to come back. */
+    fun heldReports(): Int = heldFixes.size()
+
+    /**
+     * This phone's own position, sent to the team. False when the router is down, and then the
+     * fix is held instead of dropped.
+     *
+     * The hold is drained first: a fix made in the tunnel belongs before the current one on the
+     * desk's trail, and its own [CommandMessage.at] says when it was really made, so the desk
+     * plots it at the right place and the right time.
+     */
     fun publishPosition(): Boolean {
         val cfg = settingsStore.current
         val here = _observer.value ?: return false
-        return commandLink.publish(
-            CommandMessage(
-                kind = CommandKind.POSITION,
-                team = cfg.responderTeam,
-                unit = Build.MODEL ?: "phone",
-                name = Build.MODEL ?: "phone",
-                lat = here.lat,
-                lon = here.lon,
-                at = System.currentTimeMillis(),
-                color = cfg.responderColor,
-                accuracyM = phoneAccuracyM,
-                status = myStatus,
-            ),
+        val report = CommandMessage(
+            kind = CommandKind.POSITION,
+            team = cfg.responderTeam,
+            unit = Build.MODEL ?: "phone",
+            name = Build.MODEL ?: "phone",
+            lat = here.lat,
+            lon = here.lon,
+            at = System.currentTimeMillis(),
+            color = cfg.responderColor,
+            accuracyM = phoneAccuracyM,
+            status = myStatus,
         )
+        heldFixes.flush { commandLink.publish(it) }
+        if (commandLink.publish(report)) return true
+        heldFixes.add(report)
+        return false
     }
 
     /** The active fox target, sent while it is switched on. */
@@ -1195,6 +1227,7 @@ class Container(context: Context) {
         teamWatches.value = emptyList()
         foxTargets.value = emptyList()
         watchSentAt.clear()
+        heldFixes.clear()
         logged.clear()
         signalLog.clear()
         peerEntities.value = emptyList()
@@ -1204,7 +1237,17 @@ class Container(context: Context) {
         }
         runCatching { wardrive.refreshSessions() }
         settingsStore.update {
-            it.copy(missionKey = "", foxActive = false, foxLabel = "", foxLat = 0.0, foxLon = 0.0)
+            it.copy(
+                missionKey = "",
+                foxActive = false,
+                foxLabel = "",
+                foxLat = 0.0,
+                foxLon = 0.0,
+                // The broker password is as much a mission secret as the key: a wiped phone
+                // must not keep the login that reaches the team topic.
+                commandUser = "",
+                commandPass = "",
+            )
         }
     }
 

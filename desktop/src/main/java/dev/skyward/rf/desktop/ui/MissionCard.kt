@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.skyward.rf.core.Settings
@@ -55,6 +56,8 @@ fun MissionCard(cfg: Settings, settings: DeskSettings) {
     var team by remember(cfg.responderTeam) { mutableStateOf(cfg.responderTeam) }
     var broker by remember(cfg.commandBroker) { mutableStateOf(cfg.commandBroker) }
     var topic by remember(cfg.commandTopic) { mutableStateOf(cfg.commandTopic) }
+    var user by remember(cfg.commandUser) { mutableStateOf(cfg.commandUser) }
+    var pass by remember(cfg.commandPass) { mutableStateOf(cfg.commandPass) }
 
     val key = MissionCrypto.decodeKey(cfg.missionKey)
     val colour = hexColor(cfg.responderColor)
@@ -143,7 +146,7 @@ fun MissionCard(cfg: Settings, settings: DeskSettings) {
             value = broker,
             onValueChange = { broker = it },
             singleLine = true,
-            label = { Text("BROKER", fontSize = 10.sp) },
+            label = { Text("BROKER  tcp:// or ssl://", fontSize = 10.sp) },
             textStyle = TextStyle(fontFamily = Desk.mono, fontSize = 12.sp, color = Desk.text),
             modifier = Modifier.width(260.dp),
         )
@@ -160,12 +163,44 @@ fun MissionCard(cfg: Settings, settings: DeskSettings) {
         Button(
             onClick = {
                 settings.update {
-                    it.copy(commandBroker = broker.trim(), commandTopic = topic.trim())
+                    it.copy(
+                        commandBroker = broker.trim(),
+                        commandTopic = topic.trim(),
+                        commandUser = user.trim(),
+                        commandPass = pass,
+                    )
                 }
             },
             colors = ButtonDefaults.buttonColors(containerColor = Desk.accent, contentColor = Desk.bg),
             shape = RoundedCornerShape(6.dp),
         ) { Text("APPLY", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = user,
+            onValueChange = { user = it },
+            singleLine = true,
+            label = { Text("BROKER USER", fontSize = 10.sp) },
+            textStyle = TextStyle(fontFamily = Desk.mono, fontSize = 12.sp, color = Desk.text),
+            modifier = Modifier.width(170.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        OutlinedTextField(
+            value = pass,
+            onValueChange = { pass = it },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            label = { Text("BROKER PASSWORD", fontSize = 10.sp) },
+            textStyle = TextStyle(fontFamily = Desk.mono, fontSize = 12.sp, color = Desk.text),
+            modifier = Modifier.width(170.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "A login keeps other phones out. ssl:// needs a trusted certificate.",
+            color = Desk.dim,
+            fontSize = 10.sp,
+        )
     }
     Spacer(Modifier.height(8.dp))
     Text(

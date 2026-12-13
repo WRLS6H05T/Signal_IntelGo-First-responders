@@ -47,6 +47,8 @@ object DeskMission {
         val sig = listOf(
             cfg.commandBroker,
             cfg.commandTopic,
+            cfg.commandUser,
+            cfg.commandPass.hashCode(),
             cfg.responderTeam,
             cfg.missionKey,
         ).joinToString("|")
@@ -58,6 +60,8 @@ object DeskMission {
             cfg.commandTopic,
             cfg.responderTeam,
             MissionCrypto.decodeKey(cfg.missionKey),
+            cfg.commandUser,
+            cfg.commandPass,
         ) { message -> merge(message) }
     }
 
