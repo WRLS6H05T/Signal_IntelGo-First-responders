@@ -21,6 +21,9 @@
 
 ## Overview
 
+This project is **in development**. Features can change, and some paths are not yet proven
+in the field.
+
 A native Android app for live airspace + RF awareness, built around a **Wi-Fi / BLE war-driving recorder**.
 
 One screen shows what is above you: **satellites** (SGP4), **aircraft** (ADS-B), **drones**
