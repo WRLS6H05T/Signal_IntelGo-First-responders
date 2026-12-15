@@ -95,7 +95,7 @@ class UsbImportTest {
     @Test
     fun `a failed pull repeats adb's own last line`() {
         val out = "adb: error: failed to stat remote object " +
-            "'/sdcard/Android/data/dev.skyward.rf/files/SignalIntelGo': Permission denied\r\n"
+            "'/sdcard/Android/data/dev.skyward.rf.responders/files/SignalIntelGo': Permission denied\r\n"
         val complaint = importer(Files.createTempDirectory("usb-say").toFile()).complaintOf(out)
         assertTrue(complaint.startsWith("error: failed to stat"))
         assertTrue(complaint.endsWith("Permission denied"))

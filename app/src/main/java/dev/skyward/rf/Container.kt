@@ -83,7 +83,7 @@ class Container(context: Context) {
     /**
      * Where the intel lives: a plain folder on shared storage, not app-private space.
      *
-     * A PC that mounts the phone sees it as Android/data/dev.skyward.rf/files/data, so moving to
+     * A PC that mounts the phone sees it as Android/data/dev.skyward.rf.responders/files/data, so moving to
      * another phone is a copy: the folder off, the folder back on. No account, and nothing that
      * has to be running for it to work. The private folder remains only as the fallback for a
      * phone with no shared storage mounted; on the first run after this move the old one is

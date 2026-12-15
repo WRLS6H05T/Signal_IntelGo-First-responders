@@ -1547,7 +1547,7 @@ private fun DataFolderCard(c: Container) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            "On a PC that is Internal storage/Android/data/dev.skyward.rf/files/data. Copy it off " +
+            "On a PC that is Internal storage/Android/data/dev.skyward.rf.responders/files/data. Copy it off " +
                 "with the phone mounted over USB.",
             color = Sky.textDim,
             fontSize = 10.sp,

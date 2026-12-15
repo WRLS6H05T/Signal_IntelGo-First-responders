@@ -926,7 +926,7 @@ drives, and one `in · …/incoming` line per folder it reads - with how many dr
 **WRITE FILES NOW** rewrites them. `Documents` is public storage: a computer in **File transfer** mode shows the
 folder, one handset browsing the other over MTP shows it, and
 `adb pull /sdcard/Documents/SignalIntelGo` always works. Until the grant below is given the app
-uses its own `Android/data/dev.skyward.rf/files/SignalIntelGo` instead, which Android 11 hides from
+uses its own `Android/data/dev.skyward.rf.responders/files/SignalIntelGo` instead, which Android 11 hides from
 MTP and from file managers - the reason a drive written there reached nothing.
 
 **One grant.** Reading a drive back needs it, because the system does not let an app read files
@@ -1070,7 +1070,7 @@ continent.
 Everything the app records is plain files in one folder:
 
 ```
-Internal storage/Android/data/dev.skyward.rf/files/data
+Internal storage/Android/data/dev.skyward.rf.responders/files/data
 ```
 
 | Folder | Contents |

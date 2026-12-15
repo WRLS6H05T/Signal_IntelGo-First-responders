@@ -40,7 +40,9 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "dev.skyward.rf"
+        // This edition installs beside the original app, so it has its own app id. The namespace
+        // and the Kotlin packages stay dev.skyward.rf.
+        applicationId = "dev.skyward.rf.responders"
         minSdk = 26
         targetSdk = 34
         versionCode = 1 + buildNumber

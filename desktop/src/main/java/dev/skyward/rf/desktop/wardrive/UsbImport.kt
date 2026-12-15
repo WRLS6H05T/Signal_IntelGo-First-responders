@@ -60,7 +60,7 @@ class UsbImport(
     data class Device(val serial: String, val state: String)
 
     private companion object {
-        const val PACKAGE = "dev.skyward.rf"
+        const val PACKAGE = "dev.skyward.rf.responders"
 
         /** The phone's external folder: `data/` is its own tree, `SignalIntelGo/` its mirror. */
         const val REMOTE = "/sdcard/Android/data/$PACKAGE/files"
