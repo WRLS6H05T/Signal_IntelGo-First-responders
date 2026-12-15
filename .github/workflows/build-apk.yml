@@ -1,11 +1,11 @@
 name: Build APK
 
-# Every push to main builds a signed debug APK and publishes it as its own release, so the
-# phone can download it from GitHub and install it over the previous build without a cable,
-# an SD card or a computer. The newest release is always the one marked latest.
+# Every push to the first-responders branch builds a signed debug APK and publishes it as its
+# own release, so the phone can download it from GitHub and install it over the previous build
+# without a cable, an SD card or a computer. The newest release is always the one marked latest.
 on:
   push:
-    branches: [ main ]
+    branches: [ first-responders ]
   workflow_dispatch:
 
 permissions:
