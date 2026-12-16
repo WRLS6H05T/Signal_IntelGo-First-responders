@@ -792,12 +792,12 @@ fun buildMarkers(
             ),
         )
     }
-    // ---- mapped surveillance cameras: Flock ALPR and CCTV, from OpenStreetMap ----
+    // ---- mapped CCTV cameras, from OpenStreetMap ----
     // These are the one layer no radio hears. They carry real coordinates recorded by whoever
     // mapped them, so unlike a watch hit they belong on the street they are on. The feed is
-    // carried into the card and opened from there: a camera that publishes its own picture is
-    // watched outside an app whose job is the map.
-    if (showCameras) sky.cameras.forEach { cam: CameraView ->
+    // carried into the card and opened from there. Flock plate readers are left off the map:
+    // the team asked for them out while the edition is in development.
+    if (showCameras) sky.cameras.filter { it.kind != CameraKind.FLOCK }.forEach { cam: CameraView ->
         val feed = cam.liveFeed.takeIf { it.isNotBlank() }
         out.add(
             MapMarker(

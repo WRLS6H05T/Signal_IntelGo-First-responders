@@ -93,15 +93,15 @@ drones pink `#F472B6`, mesh nodes green `#34D399`, MeshCore repeaters lime `#A3E
 Mesh nodes that sit on the same spot - within about ten metres, which no zoom can separate -
 are drawn as one dish carrying the number of nodes it stands for (`×50`). Their cards say how
 many share the position. Fifty dishes on one pixel used to read as a single node while the
-INTEL and Log tables counted fifty.
+tables counted fifty.
 
-**Mapped cameras** are the one layer no radio hears. Flock and other ALPR plate readers, and
-CCTV cameras, are read from OpenStreetMap through the Overpass API within three kilometres of
-the phone, refreshed every ten minutes or after a kilometre of travel. A plate reader keeps the
-camera-on-a-bracket glyph in the Flock rose, a CCTV camera gets a grey dome. Tap one for its
-card - operator, vendor, housing, facing, mount, zone, distance - and, when the mapping carries
-one, an **OPEN LIVE FEED** button that hands the camera's own HLS, MJPEG or web link to whatever
-app can play it. The `CAM` row in INTEL switches the layer.
+**Mapped cameras** are the one layer no radio hears. CCTV cameras are read from OpenStreetMap
+through the Overpass API within three kilometres of the phone, refreshed every ten minutes or
+after a kilometre of travel. A CCTV camera gets a grey dome. Tap one for its card - operator,
+vendor, housing, facing, mount, zone, distance - and, when the mapping carries one, an **OPEN
+LIVE FEED** button that hands the camera's own HLS, MJPEG or web link to whatever app can play
+it. Mapped Flock plate readers are filtered out on the phone: the feed still reads them, but no
+Flock camera is drawn on the phone map.
 
 Volunteer mapping is a lower bound: an unmapped camera is not an absent camera, and Flock
 publishes no map of its own. Camera positions are © OpenStreetMap contributors, ODbL.

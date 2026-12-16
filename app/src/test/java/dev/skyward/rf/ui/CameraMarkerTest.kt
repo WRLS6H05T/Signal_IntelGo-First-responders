@@ -56,7 +56,7 @@ class CameraMarkerTest {
     )
 
     @Test
-    fun `a plate reader and a CCTV camera are both drawn, each as its own kind`() {
+    fun `a CCTV camera is drawn and a Flock plate reader is left off the map`() {
         val out = markers(
             listOf(
                 cam("node/1", CameraKind.FLOCK),
@@ -64,10 +64,10 @@ class CameraMarkerTest {
             ),
         )
 
-        assertEquals(2, out.size)
-        assertTrue(out.all { it.layer == Layer.CAMERA })
-        assertEquals(CameraKind.FLOCK, out.first { it.key.contains("node/1") }.camera)
-        assertEquals(CameraKind.CCTV, out.first { it.key.contains("node/2") }.camera)
+        assertEquals(1, out.size)
+        assertEquals(Layer.CAMERA, out[0].layer)
+        assertEquals(CameraKind.CCTV, out[0].camera)
+        assertTrue(out.none { it.key.contains("node/1") })
     }
 
     @Test
@@ -102,7 +102,7 @@ class CameraMarkerTest {
         // because the filter was on would be describing the source's absence as the camera's.
         val out = markers(
             listOf(
-                cam("node/1", CameraKind.FLOCK),
+                cam("node/1", CameraKind.CCTV),
                 cam("node/2", CameraKind.CCTV),
             ),
             minScore = 20,
