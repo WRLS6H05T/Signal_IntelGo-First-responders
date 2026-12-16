@@ -9,8 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,18 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,10 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -109,8 +100,6 @@ import dev.skyward.rf.sky.KiwiSource
 import dev.skyward.rf.wardrive.LoggedSignal
 import dev.skyward.rf.wardrive.WardrivePoint
 import dev.skyward.rf.wardrive.WardriveSession
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -992,14 +981,12 @@ internal fun foldCoincident(markers: List<MapMarker>, places: Int = 4): List<Map
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Unit) {
+fun MapScreen(c: Container, modifier: Modifier = Modifier) {
     val sky by c.airspace.state.collectAsState()
     val wd by c.wardrive.state.collectAsState()
     val overlay by c.wardrive.overlay.collectAsState()
     val observer by c.observer.collectAsState()
     val settings by c.settingsStore.state.collectAsState()
-    val wifiOn by c.rf.wifiEnabled.collectAsState()
-    val bleOn by c.rf.bleEnabled.collectAsState()
     val context = LocalContext.current
     val worldRings = remember { WorldOutline.load(context) }
 
@@ -1008,11 +995,9 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
     val camera = remember { MapCameraState(startZoom = 11.0) }
     val tileStore = remember { TileStore(context, c.http) }
 
-    // Every switch starts off and a layer is a deliberate tap in the INTEL box. The switches live
-    // in the container, not here: the map is recomposed away when the bottom bar opens Setup or
-    // the log, and a switch that forgot itself on the way back is a layer that never drew.
-    // Switching one on also starts the feed behind it - Container.setLayer - so a layer is never
-    // on over an empty feed. PATH and SIG stay on below: they are the drive and the dots.
+    // The layers live in the container, not here: the map is recomposed away when the bottom bar
+    // opens Setup or the log, and a switch that forgot itself on the way back is a layer that
+    // never drew. PATH and SIG stay on below: they are the drive and the dots.
     val layers by c.mapLayers.collectAsState()
     val showSats = Layer.SATELLITE in layers
     val showAir = Layer.AIRCRAFT in layers
@@ -1028,11 +1013,10 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
     val showWrecks = Layer.WRECK in layers
     val showMedic = Layer.MEDIC in layers
     val showTraffic = Layer.TRAFFIC in layers
-    // Boards are status, not a layer: they no longer have a switch in the INTEL box.
+    // Boards are status, not a layer, so they are always drawn.
     val showEsp32 = true
     var showPath by remember { mutableStateOf(true) }
     var showSignals by remember { mutableStateOf(true) }
-    var legendOpen by remember { mutableStateOf(true) }
     var selected by remember { mutableStateOf<MapMarker?>(null) }
     // The signal dots are a second kind of thing to tap: they are their own card, because a
     // network is not a marker in any layer.
@@ -1202,8 +1186,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
         var meshOpen by remember { mutableStateOf(false) }
         // ---- status stack: top left, PEER then ESP32 then MESH ----
         // One column, so the right edge stays free for the map's own buttons and the eye can
-        // read down a single list of what is attached. INTEL is drawn after this, which is why
-        // the table flows over these cards rather than shoving them aside.
+        // read down a single list of what is attached.
         // A rig with two boards on the cable gets a card twice as wide, split into one column
         // per board: the C3 on the left, the C5 on the right. Collapsed, the card is the two
         // names and nothing else; opening it is what fills both columns with their detail. A
@@ -1479,7 +1462,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
             // they are not, so the map's silence about them is explained rather than missing.
             val meshNoPos = sky.mesh.count { it.lat == null || it.lon == null }
             // Still no card for a feed that is switched off and empty - an empty box of zeros
-            // only takes the space the INTEL table needs. A feed that is on does get one even
+            // only takes space. A feed that is on does get one even
             // with nothing in it, because "connected and silent" must not look like "off".
             val meshFeedOn = sky.mesh.isNotEmpty() || sky.meshStatus.ok == true ||
                 settings.meshMqttEnabled || settings.meshCoreEnabled
@@ -1578,217 +1561,19 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
             // Cameras and KiwiSDRs have no card here on purpose: this column is for what is
             // attached to this phone - the peer's link, a dongle on a cable, the mesh feed -
             // and a mapped camera or a public receiver you cannot plug in was taking room from
-            // those. Both still have their pins and their INTEL rows, where their counts and
-            // their on/off live.
+            // those. Both still have their pins on the map.
         }
 
-        // ---- one collapsible box: counts, layer toggles and the legend ----
+        // The first responder listing: every team unit, its status, range and bearing.
         Column(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 10.dp, bottom = 10.dp)
-                .width(216.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Sky.surface.copy(alpha = 0.93f))
-                .border(1.dp, Sky.outline, RoundedCornerShape(12.dp))
-                .padding(10.dp),
+                .padding(start = 10.dp, bottom = 10.dp),
         ) {
-            // The header total is the whole logged table - the sky layers plus every network
-            // the signal log holds - so it matches the Log tab's total, not just the sky's.
-            val caughtWifi = loggedSignals.count { it.kind == RfKind.WIFI }
-            val caughtBle = loggedSignals.count { it.kind == RfKind.BLE }
-            val caughtSub = loggedSignals.count { it.kind == RfKind.SUBGHZ }
-            val caughtTotal = sky.loggedSats + sky.loggedAircraft + sky.loggedDrones +
-                sky.loggedMesh + sky.loggedCells + sky.loggedEsp32 + sky.loggedWatch +
-                caughtWifi + caughtBle + caughtSub
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { legendOpen = !legendOpen },
-            ) {
-                Text("INTEL", style = SkywardThemeLabel(), color = Sky.textDim)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "$caughtTotal",
-                    color = Sky.logged,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (wd.active) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("REC", color = Sky.warn, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                // Offline is a mode the map hides everything but the GPS constellation for, and
-                // an empty layer must not read as a dead feed.
-                if (settings.offlineMode) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("OFFLINE", color = Sky.warn, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.weight(1f))
-                CrashPill()
-                Spacer(Modifier.width(6.dp))
-                Text(if (legendOpen) "▼" else "▲", color = Sky.textDim, fontSize = 10.sp)
-            }
-            if (legendOpen) {
-                Spacer(Modifier.height(8.dp))
-                // A plain table of counts. Tapping a row still switches that layer or radio;
-                // the number stays visible when a layer is off, so "hidden" is not "zero".
-                // One table, two numbers: what is being heard now and what this drive has
-                // caught, in the same row. The LIVE and LOGGED tables this replaces printed
-                // every layer name twice and put the two counts a table apart.
-                IntelPairHeader()
-                IntelPairRow("SAT", sky.sats.size, sky.loggedSats, showSats) {
-                    c.setLayer(Layer.SATELLITE, !showSats)
-                }
-                IntelPairRow("AIR", sky.aircraft.size, sky.loggedAircraft, showAir) {
-                    c.setLayer(Layer.AIRCRAFT, !showAir)
-                }
-                IntelPairRow("UAV", sky.drones.size, sky.loggedDrones, showDrones) {
-                    c.setLayer(Layer.DRONE, !showDrones)
-                }
-                // Every positioned node is written to the registry, so the logged column is the
-                // registry's count: it keeps counting a node after the feed stops listing it,
-                // which is exactly what the map is still drawing.
-                IntelPairRow("MESH", sky.mesh.size, loggedMesh.size, showMesh) {
-                    c.setLayer(Layer.MESH, !showMesh)
-                }
-                IntelPairRow("CELL", sky.cells.size, sky.loggedCells, showCells) {
-                    c.setLayer(Layer.CELL, !showCells)
-                }
-                // Cameras and TASERs were heard, not triangulated: the row is still a count of
-                // matched advertisers, not of confirmed installations.
-                IntelPairRow("WATCH", sky.watch.size, sky.loggedWatch, showWatch) {
-                    c.setLayer(Layer.WATCH, !showWatch)
-                }
-                // Mapped, not caught: the camera layer has no LOGGED column because nothing here
-                // was heard, and a dash is the honest number for it.
-                IntelPairRow("CAM", sky.cameras.size, null, showCameras) {
-                    c.setLayer(Layer.CAMERA, !showCameras)
-                }
-                // Same absence of a LOGGED column as CAM: a listed receiver was never caught
-                // here. Switching it on is also what asks for the list.
-                IntelPairRow("KIWI", sky.kiwi.size, null, showKiwi) {
-                    c.setLayer(Layer.KIWI, !showKiwi)
-                }
-                // Live dispatch, mapped to nothing this phone heard: like CAM and KIWI, there is
-                // no LOGGED number to show. A wreck with an ambulance on it is counted in both
-                // rows - it is a crash and a medical call - but it is only drawn once.
-                IntelPairRow("WRECK", sky.liveWrecks, null, showWrecks) {
-                    c.setLayer(Layer.WRECK, !showWrecks)
-                }
-                IntelPairRow("MEDIC", sky.liveMedical, null, showMedic) {
-                    c.setLayer(Layer.MEDIC, !showMedic)
-                }
-                // The road itself, from the same provider answer: jams, closures, roadworks.
-                // Counted here whether the layer is drawn or not, so a number over zero is what
-                // says there is something to switch on.
-                IntelPairRow("TRAFFIC", sky.liveTraffic, null, showTraffic) {
-                    c.setLayer(Layer.TRAFFIC, !showTraffic)
-                }
-                // One table for both phones, keyed by device: a network heard by either is a
-                // single row, so the two devices print the same numbers. Adding the peer's
-                // total to this phone's own counted every shared network twice, which is why
-                // the two tables never matched.
-                val shared = c.rf.totals()
-                IntelPairRow("WIFI", shared.wifi, caughtWifi, wifiOn) { c.rf.setWifiEnabled(!wifiOn) }
-                IntelPairRow("BLE", shared.ble, caughtBle, bleOn) { c.rf.setBleEnabled(!bleOn) }
-                // A carrier has no address, so nothing listens for one now: the live column
-                // shows a dash rather than claiming a zero.
-                IntelPairRow("SUB", null, caughtSub, true) { }
-                IntelPairRow("PATH", path.size, null, showPath) { showPath = !showPath }
-                // Individual networks, drawn at the fix where each was heard.
-                IntelPairRow("SIG", signalDots.size, null, showSignals) { showSignals = !showSignals }
-                // What the other phone put *into* the shared table, not a second total that
-                // is already counted in WIFI and BLE above.
-                IntelPairRow("PEER", c.rf.peerCount(), null, peer.connected) { }
-                // The peer's own findings, posted into this table by name rather than merely
-                // counted, so the host shows what the other radio is hearing right now.
-                if (peer.connected) {
-                    // What the other phone's radios heard, by name and with its own RSSI, so
-                    // this phone reads the link's findings rather than just a count of them.
-                    c.rf.peerRows(limit = 4).forEach { o ->
-                        Text(
-                            "\u203a " + (if (o.kind == RfKind.WIFI) "wifi " else "ble  ") +
-                                rfLabel(o.kind, o.id, o.name).take(17) + " \u00b7 " + o.rssi + " dB",
-                            color = Sky.textDim,
-                            fontSize = 8.sp,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                // The shared intel, so the whole picture is readable without opening the card.
-                Text(
-                    "peer intel · " + peer.peerEntityTotal + " entities",
-                    color = Sky.textDim,
-                    fontSize = 9.sp,
-                    maxLines = 1,
-                )
-                // A board is a second radio, so its sweep is a row of its own beside the
-                // peer's rather than being invisible in the combined counts.
-                val espWifi = espNodes.sumOf { it.wifiCount }
-                val espBle = espNodes.sumOf { it.bleCount }
-                IntelPairRow("ESP", espWifi + espBle, sky.loggedEsp32, espNodes.isNotEmpty()) { }
-                // The board's own sweep, named like the peer's: a cable is a radio on this
-                // table, so what it heard belongs on the table and not only in a total.
-                c.rf.boardRows(limit = 3).forEach { o ->
-                    Text(
-                        "\u203a " + (if (o.kind == RfKind.WIFI) "wifi " else "ble  ") +
-                            (o.name.ifBlank { o.id }).take(15) + " \u00b7 " + o.rssi + " dB \u00b7 board",
-                        color = Sky.esp32.copy(alpha = 0.85f),
-                        fontSize = 8.sp,
-                        maxLines = 1,
-                    )
-                }
-                if (!wd.active) {
-                    Spacer(Modifier.height(8.dp))
-                    // The primary action lives in the box now, not in a floating button.
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Sky.cyan)
-                            .clickable { onOpenDrive() }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "START DRIVE",
-                            color = Sky.bg,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Sky.surfaceHigh)
-                            .clickable { c.airspace.captureNow() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("⊙", color = Sky.logged, fontSize = 14.sp)
-                    }
-                    if (wd.active) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            Units.distance(wd.km, settings.distanceUnit, 2) + " logged",
-                            color = Sky.warn,
-                            fontSize = 10.sp,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                SwatchRow(color = Sky.logged, label = "Logged entity", detail = "sat · air · uav")
-                Spacer(Modifier.height(6.dp))
-                SwatchRow(color = Sky.warn, label = "Cell tower", detail = "observed")
-            }
-            Spacer(Modifier.height(6.dp))
+            TeamBox(c = c, observer = observer)
             // Only credit a tile source that is actually being used.
             if (!settings.useDeviceMap) {
+                Spacer(Modifier.height(4.dp))
                 Text(
                     TileSources.attribution(settings.tileSource),
                     style = SkywardThemeLabel(),
@@ -1860,7 +1645,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
                                     source = settings.tileSource,
                                     lat = camera.lat,
                                     lon = camera.lon,
-                                    maxZoom = camera.zoom.toInt().coerceIn(13, 16),
+                                    maxZoom = camera.zoom.toInt().coerceIn(13, 19),
                                 ) { done, total -> offlineNote = "SAVE $done/$total" }
                                 offlineNote = "OFFLINE $saved tiles"
                                 offlineBusy = false
@@ -1920,7 +1705,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
  * Separate from the map's own body for one reason: it reads [MapCameraState.zoom] while
  * composing. Everywhere else the zoom is read in the draw phase, so a pinch - which moves it on
  * every touch event - repainted a frame and recomposed nothing. Read from inside the map's body,
- * the same pinch recomposed the whole screen instead: the status stack, the INTEL table, every
+ * the same pinch recomposed the whole screen instead: the status stack, the TEAM box, every
  * card and all of the overlay, once per touch event. Here the read invalidates these two
  * buttons and nothing else.
  */
@@ -2038,8 +1823,7 @@ private fun HwEntryBlock(
  * One box in the top-left status stack.
  *
  * PEER, ESP32 and MESH share it so they line up at one width, and each header opens to show
- * its detail. The cards are drawn before the INTEL table, so the table flows over them when
- * it is open instead of the stack and the table fighting for the same corner.
+ * its detail.
  */
 @Composable
 private fun StatusCard(
@@ -2603,7 +2387,7 @@ private fun TacticalMap(
             // matrix would grey the green and blue straight back out of them.
             val colourMap = mapPalette == MapPalettes.COLOUR
             val tileFilter = if (colourMap) null else GreyscaleFilter
-            val z = camera.zoom.toInt().coerceIn(2, 18)
+            val z = camera.zoom.toInt().coerceIn(2, 19)
             val tileSize = proj.tileSize(z)
             val drawn = if (showTiles) {
                 tileWindow.of(
@@ -2953,50 +2737,6 @@ private fun TacticalMap(
 private fun smoothstep(v: Float): Float {
     val t = v.coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
-}
-
-/**
- * Appears only after a crash: the report is written to external app storage, so it can be
- * read and shared from the phone when nothing is attached over ADB.
- */
-@Composable
-private fun CrashPill() {
-    val context = LocalContext.current
-    var text by remember { mutableStateOf(CrashLog.latest(context)) }
-    val report = text ?: return
-    var open by remember { mutableStateOf(false) }
-
-    Pill("CRASH", Sky.warn, Modifier.clickable { open = true })
-    if (!open) return
-    AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text("Crash report", color = Sky.text, fontSize = 14.sp) },
-        text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                Text(
-                    report,
-                    color = Sky.textDim,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.sp,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { shareExport(context, "Signal_IntelGo-crash.txt", "text/plain", report) },
-            ) { Text("SHARE", color = Sky.cyan) }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    CrashLog.clear(context)
-                    text = null
-                    open = false
-                },
-            ) { Text("DISMISS", color = Sky.textDim) }
-        },
-        containerColor = Sky.surface,
-    )
 }
 
 /**

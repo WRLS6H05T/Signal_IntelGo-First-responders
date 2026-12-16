@@ -24,7 +24,9 @@ class MapCameraState(
 
     companion object {
         const val MIN_ZOOM = 2.0
-        const val MAX_ZOOM = 17.0
+        // Close enough to read a single building on the street tiles; 19 is the deepest
+        // level OpenStreetMap serves, so the last step is a smooth upscale, not a blank.
+        const val MAX_ZOOM = 20.0
     }
 
     fun panPixels(dx: Float, dy: Float) {

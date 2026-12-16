@@ -536,7 +536,7 @@ class TileStore(
         /** Same centre offset the projection draws with, or the tiles and the pins drift apart. */
         shiftX: Float = 0f,
     ): List<TileRef> {
-        val z = zoom.toInt().coerceIn(2, 18)
+        val z = zoom.toInt().coerceIn(2, 19)
         val n = 1 shl z
         val world = 256.0 * 2.0.pow(zoom)
         val tileWorld = world / n
@@ -577,7 +577,7 @@ class TileStore(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Int {
         if (!lat.isFinite() || !lon.isFinite()) return 0
-        val zMax = maxZoom.coerceIn(11, 17)
+        val zMax = maxZoom.coerceIn(11, 19)
         val zMin = (zMax - 3).coerceAtLeast(9)
         val refs = LinkedHashSet<TileRef>()
         for (z in zMin..zMax) {

@@ -108,7 +108,7 @@ publishes no map of its own. Camera positions are © OpenStreetMap contributors,
 
 **Public KiwiSDR receivers** are the other layer nothing on this phone hears. The Kiwi project
 publishes a directory of HF receivers their owners have put on the internet, keyless, and the app
-reads it when the `KIWI` row in INTEL is switched on - one read per half hour at most, because the
+reads it while the Kiwi layer is on - one read per half hour at most, because the
 mirror that serves the list asks for a request per human action rather than a poll. The nearest
 eighty are plotted as an indigo globe-under-a-mast glyph, with the antenna, advertised coverage,
 user count and SNR in the card.
@@ -315,19 +315,14 @@ flashes a board - that is still `esptool` and `firmware/build.sh`.
 
 ## Using it
 
-1. **Map** — the INTEL box is one table, drawn the same on the map and on the globe, with a row
-   per category - **SAT**, **AIR**, **UAV**, **MESH**, **CELL**, **WATCH**, **CAM**, **KIWI**,
-   **WIFI**, **BLE**, **SUB**, **PATH**, **SIG**, **PEER**, **ESP** - and two counts on each. **LIVE**, beside the
-   label, is what is heard now, read as counts, because the screen is read for "how many" and a
-   number is the honest way to say it when one category is in the hundreds and another is two.
-   **LOGGED** sits at the right side of the table as its own column: what this phone has caught,
-   per layer, from the sky and from every Wi-Fi network, Bluetooth device and sub-GHz hit the
-   signal log holds - the same numbers as the Log tab, in the corner already being looked at.
-   Tapping a row shows or hides that layer, and the Wi-Fi and BLE rows switch those radios
-   (their tables clear, so the count drops to 0). A switched-off row keeps its numbers drawn and
-   dims only its label, so "hidden" never looks like "nothing there". Tap any marker for altitude,
-   range, RSSI/SNR, squawk, operator ID and so on. The `◎` button re-centres on you;
-   `⊙` logs the current sky. Zooming out declutters automatically (see *Zoom behaviour*).
+1. **Map** — the bottom-left corner holds the **TEAM** listing, the first responder list that
+   replaced the INTEL box. It shows your own fix, then every team unit the command router has
+   heard: name, status, last-heard age (with `STALE` when the report is old), and the range and
+   direction from your phone. A unit with no fix of its own shows its coordinates instead. Tap
+   the header to fold or open the box. The layer table and its switches are gone from the phone
+   for now: the TEAM listing took the corner, and the layer switches come back in a later
+   build. Tap any marker for altitude, range, RSSI/SNR, squawk, operator ID and so on. The `◎`
+   button re-centres on you; zooming out declutters automatically (see *Zoom behaviour*).
    `MAPS ↗` hands the current view to your phone's own map app (Google Maps and friends, via a
    `geo:` intent) whenever you want real street detail — the app's own tiles stay for the
    tactical view, so nothing is downloaded twice.
@@ -349,8 +344,19 @@ Basemap tiles are cached on disk, so a drive area works again offline.
 
 ## First responder edition
 
-The responder card at the top of Setup turns the rig into a team tool. Everything is one switch
-away, and every switch stays visible after a preset is applied.
+The responder card at the top of Setup turns the rig into a team tool. The presets, the help
+button, the status buttons and the asks stay on show. The team setup (tag, key, broker and
+toggles) folds under **TEAM & LINKS**, and the fox target inputs fold under **FOX TARGET**.
+
+### Team on the map
+
+The **TEAM** box in the bottom-left corner of the phone map is the first responder listing. Each
+phone sends its own fix through the command router every ten seconds and the router hands every
+fix to every phone, so the box shows the whole team: one row per unit with its name, its status,
+its age, and the range and direction from this phone. A stale report is marked `STALE`. Without
+a fix of its own, a phone shows the unit's coordinates instead of the range. The header shows
+`SHARING` while the command router is on and `OFFLINE` in offline mode. The desk's map does not
+change: it keeps its own INTEL dropdown.
 
 ### Mission presets
 
@@ -549,8 +555,8 @@ answered yet reads as an em dash, never as a confident zero, and a bridge with n
 to. The HARDWARE panel shows the live AP and BLE counts, satellite count, HDOP, the board position and
 the board's last console line. What a sweep names - BSSIDs, SSIDs, RSSI, channel and BLE
 advertisers - joins the same Wi-Fi and BLE tables the handset's radios fill, so a board's
-networks count on the map, in the INTEL table and in the drive record like any other
-observation, and age out on the same fifteen-second window.
+networks count on the map and in the logged signals like any other observation, and age out on
+the same fifteen-second window.
 
 **GPS fallback.** While the phone has no fix of its own, a board reporting four or more
 satellites stands in as the observer, so a cold handset still puts the map where you are. The
@@ -631,7 +637,7 @@ again when it goes off. The phone's own GPS keeps running, because the receiver 
 Only the GPS satellites are drawn, recognised by catalogue name (`GPS BIIR-2 (PRN 13)`,
 `NAVSTAR 71` and the rest of the gps-ops group), because the cache stores element sets rather
 than the group each one came from. The sky is only as full as that cache: with nothing saved,
-offline mode shows no satellites until it is switched off once with a connection. The INTEL
+offline mode shows no satellites until it is switched off once with a connection. The TEAM
 header carries an `OFFLINE` flag so an empty layer is not mistaken for a dead feed, and the
 map's **⇩** save button is hidden while it is on, since saving tiles is a download.
 
@@ -721,8 +727,8 @@ ids raise confidence but never match on their own, or every phone in the street 
 The radios also look for surveillance hardware and pin a match where it was heard: **FLOCK**
 (Flock Safety ALPR cameras, including their `FS Ext Battery` packs and `Flock-XXXX` names),
 **AXON** (body cameras), **TASER** (Axon conducted-energy devices), **ROUTER** and **RADIO**.
-Each gets its own glyph and colour, a WATCH row in the INTEL table, and a marker card that says
-how the match was made.
+Each gets its own glyph and colour, a pin on the map when the WATCH layer is on, and a marker
+card that says how the match was made.
 
 **ROUTER** is the car itself: the mobile router a patrol car carries - Cradlepoint, Sierra
 Wireless AirLink, WatchGuard, a rugged Toughbook or Getac acting as the MDT - or the department's
@@ -778,7 +784,7 @@ produced a fix or an HDOP. A single-band board says so instead of silently offer
 cannot hear.
 
 The **MESH** card now appears only when there is at least one node; with nothing attached the
-space goes back to the INTEL table.
+space stays empty.
 
 Satellite capture is fixed at **150 km** from the observer. The old slider is gone because a
 wider radius captured most of the catalogue on every tick rather than anything overhead.

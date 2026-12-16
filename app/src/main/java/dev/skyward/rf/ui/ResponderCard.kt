@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
@@ -54,8 +53,8 @@ import dev.skyward.rf.core.Settings
 import dev.skyward.rf.fr.FoxHunt
 import dev.skyward.rf.fr.MissionCrypto
 import dev.skyward.rf.fr.MissionPreset
-import dev.skyward.rf.fr.MissionQrPayload
 import dev.skyward.rf.fr.MissionQr
+import dev.skyward.rf.fr.MissionQrPayload
 import dev.skyward.rf.fr.TeamFreshness
 import dev.skyward.rf.fr.TeamSignal
 import dev.skyward.rf.ui.theme.Sky
@@ -76,24 +75,23 @@ private fun teamColor(hex: String): Color = runCatching {
 }.getOrDefault(Sky.cyan)
 
 /**
- * The responder card: the master switch, the team badge, the three presets, the encrypted
- * links, the mission QR and the purge.
- *
- * Every toggle is shown with its own colour, so the state of four radios can be read in one
- * glance instead of four lines of text.
+ * The responder card: the master switch, the presets, the help button, the status and asks,
+ * the roll call and the track export are always on show. The team setup (tag, key, broker and
+ * toggles) and the fox target inputs fold away behind their own headers, so the card reads in
+ * one screen while the shift is moving. The team's positions are not here: they are the
+ * first responder listing in the corner of the map, where every phone can see them.
  */
 @Composable
 fun ResponderCard(c: Container, settings: Settings) {
-    val positions by c.teamPositions.collectAsState()
     val alerts by c.teamAlerts.collectAsState()
     val command by c.commandLink.state.collectAsState()
     val sky by c.airspace.state.collectAsState()
     val drive by c.wardrive.state.collectAsState()
     val fix by c.location.fix.collectAsState()
+    val foxes by c.foxTargets.collectAsState()
     val colour = teamColor(settings.responderColor)
 
-    // The times in the last-heard list move while the card is open: a stale mark that only
-    // appeared after a redraw would be read as a fresh unit.
+    // The times in the roll call and the fox list move while the card is open.
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(settings.commandSyncEnabled) {
         if (!settings.commandSyncEnabled) return@LaunchedEffect
@@ -108,6 +106,8 @@ fun ResponderCard(c: Container, settings: Settings) {
     var notice by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
     var confirmPurge by remember { mutableStateOf(false) }
+    var openFox by remember { mutableStateOf(false) }
+    var openLinks by remember { mutableStateOf(false) }
     var tag by remember(settings.responderTeam) { mutableStateOf(settings.responderTeam) }
     var broker by remember(settings.commandBroker) { mutableStateOf(settings.commandBroker) }
     var topic by remember(settings.commandTopic) { mutableStateOf(settings.commandTopic) }
@@ -117,7 +117,6 @@ fun ResponderCard(c: Container, settings: Settings) {
     var foxLat by remember(settings.foxLat) { mutableStateOf(settings.foxLat.toString()) }
     var foxLon by remember(settings.foxLon) { mutableStateOf(settings.foxLon.toString()) }
     var foxNotice by remember { mutableStateOf("") }
-    val foxes by c.foxTargets.collectAsState()
 
     val key = MissionCrypto.decodeKey(settings.missionKey)
     val blue = BlueForce.count(sky.watch, Allegiance.BLUE_FORCE)
@@ -157,42 +156,6 @@ fun ResponderCard(c: Container, settings: Settings) {
                 )
             }
 
-            OutlinedTextField(
-                value = tag,
-                onValueChange = { tag = MissionQrPayload.sanitizeTeam(it) },
-                label = { Text("Team tag", fontSize = 11.sp) },
-                placeholder = { Text("MEDIC 1", fontSize = 11.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((hex, swatch) in TEAM_COLORS) {
-                    Box(
-                        Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(swatch)
-                            .border(
-                                width = if (settings.responderColor == hex) 2.dp else 1.dp,
-                                color = if (settings.responderColor == hex) Sky.text else Sky.outline,
-                                shape = RoundedCornerShape(7.dp),
-                            )
-                            .clickable { c.settingsStore.update { it.copy(responderColor = hex) } },
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallAction("SAVE TAG", colour) {
-                    c.settingsStore.update {
-                        it.copy(responderTeam = tag, responderEnabled = true)
-                    }
-                }
-                SmallAction("CLEAR TAG", Sky.textDim) {
-                    tag = ""
-                    c.settingsStore.update { it.copy(responderTeam = "") }
-                }
-            }
-
             Spacer(Modifier.size(2.dp))
             Text("MISSION PRESETS", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -222,132 +185,6 @@ fun ResponderCard(c: Container, settings: Settings) {
                 fontSize = 9.sp,
             )
 
-            Spacer(Modifier.size(2.dp))
-            ToggleRow(
-                Icons.Filled.PlayArrow,
-                Sky.mesh,
-                "Keep running",
-                "GPS, logging and peer sync with the screen off",
-                settings.keepRunning,
-            ) { on -> c.settingsStore.update { it.copy(keepRunning = on) } }
-            ToggleRow(
-                Icons.Filled.Lock,
-                Sky.cyan,
-                "Encrypt links",
-                "AES-256-GCM for BLE peer packets and the command router",
-                settings.encryptLinks,
-            ) { on -> c.settingsStore.update { it.copy(encryptLinks = on) } }
-            ToggleRow(
-                Icons.Filled.Wifi,
-                Sky.satellite,
-                "Command router",
-                "Team positions, watch hits and fox targets on the LAN broker",
-                settings.commandSyncEnabled,
-            ) { on -> c.settingsStore.update { it.copy(commandSyncEnabled = on) } }
-            ToggleRow(
-                Icons.Filled.Visibility,
-                Sky.warn,
-                "Public WiGLE upload",
-                "Off by default: a mission record stays on the team's equipment",
-                settings.wigleUploadAllowed,
-            ) { on -> c.settingsStore.update { it.copy(wigleUploadAllowed = on) } }
-
-            Spacer(Modifier.size(2.dp))
-            Text("MISSION KEY", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            Text(
-                if (key != null) "KEY ${MissionCrypto.fingerprint(key)}" else "no key loaded",
-                color = if (key != null) Sky.cyan else Sky.warn,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallAction("GENERATE", Sky.cyan) {
-                    val fresh = MissionCrypto.newKey()
-                    c.settingsStore.update {
-                        it.copy(missionKey = MissionCrypto.encodeKey(fresh), encryptLinks = true)
-                    }
-                }
-                SmallAction("SHOW QR", Sky.mesh) {
-                    if (key != null) showQr = true
-                }
-                SmallAction("SCAN QR", Sky.logged) { scanning = true }
-                if (key != null) {
-                    SmallAction("CLEAR", Sky.textDim) {
-                        c.settingsStore.update { it.copy(missionKey = "") }
-                    }
-                }
-            }
-            Text(
-                "Scan the QR on the command laptop or lead phone. The key loads in one frame.",
-                color = Sky.textDim,
-                fontSize = 9.sp,
-            )
-
-            Spacer(Modifier.size(2.dp))
-            Text("COMMAND ROUTER", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            OutlinedTextField(
-                value = broker,
-                onValueChange = { broker = it },
-                label = { Text("Broker", fontSize = 11.sp) },
-                placeholder = { Text("ssl://192.168.1.10:8883", fontSize = 11.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = topic,
-                onValueChange = { topic = it },
-                label = { Text("Topic prefix", fontSize = 11.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = user,
-                    onValueChange = { user = it },
-                    label = { Text("Broker user", fontSize = 11.sp) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("Broker password", fontSize = 11.sp) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallAction("APPLY", Sky.satellite) {
-                    c.settingsStore.update {
-                        it.copy(
-                            commandBroker = broker.trim(),
-                            commandTopic = topic.trim(),
-                            commandUser = user.trim(),
-                            commandPass = pass,
-                        )
-                    }
-                }
-                SmallAction("SEND NOW", Sky.cyan) {
-                    c.publishPosition()
-                    c.publishFox()
-                }
-            }
-            Text(
-                "A broker login keeps other phones out. ssl:// encrypts the link and needs a " +
-                    "certificate this phone already trusts.",
-                color = Sky.textDim,
-                fontSize = 9.sp,
-            )
-            // The ticker above redraws this line once a second, so a count that grew while
-            // the car was in a tunnel shows as soon as the fix is held.
-            val held = c.heldReports()
-            Text(
-                "${command.note} · ${command.sent} sent, ${command.received} received" +
-                    if (held > 0) " · $held held" else "",
-                color = if (command.connected) Sky.mesh else Sky.textDim,
-                fontSize = 9.sp,
-            )
             // A hold of three seconds, the same guard a radio's emergency button has, so a
             // pocket does not call for help.
             Box(
@@ -435,8 +272,14 @@ fun ResponderCard(c: Container, settings: Settings) {
                 }
             }
 
-            SmallAction("SAVE TRACK", Sky.logged) {
-                scanTrackPath = c.exportTeamTrack() ?: "No team units to save yet."
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallAction("SAVE TRACK", Sky.logged) {
+                    scanTrackPath = c.exportTeamTrack() ?: "No team units to save yet."
+                }
+                SmallAction("SEND NOW", Sky.cyan) {
+                    c.publishPosition()
+                    c.publishFox()
+                }
             }
             if (scanTrackPath.isNotBlank()) {
                 Text(
@@ -446,159 +289,92 @@ fun ResponderCard(c: Container, settings: Settings) {
                     fontFamily = FontFamily.Monospace,
                 )
             }
-
-            // The fallback picture is never blank: this phone's own fix and accuracy first,
-            // then every unit that was heard, with its age and a stale mark.
-            if (settings.commandSyncEnabled) {
-                Text(
-                    "YOUR POSITION",
-                    color = Sky.textDim,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-                Text(
-                    if (fix != null) {
-                        "%.5f, %.5f · %s".format(
-                            fix!!.lat,
-                            fix!!.lon,
-                            TeamFreshness.accuracyLabel(fix!!.accuracyM.toDouble()),
-                        )
-                    } else {
-                        "no GPS fix · accuracy unknown"
-                    },
-                    color = if (fix != null) Sky.text else Sky.warn,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            if (settings.commandSyncEnabled && positions.isNotEmpty()) {
-                Text(
-                    "TEAM UNITS LAST HEARD",
-                    color = Sky.textDim,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-                for (p in positions.sortedByDescending { it.at }.take(8)) {
-                    val stale = TeamFreshness.isStale(p.at, now)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            p.unit.ifBlank { "unknown device" } + statusSuffix(p.status),
-                            color = Sky.text,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            TeamFreshness.accuracyLabel(p.accuracyM),
-                            color = Sky.textDim,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Text(
-                            TeamFreshness.ageLabel(p.at, now),
-                            color = if (stale) Sky.danger else Sky.textDim,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        if (stale) {
-                            Text(
-                                "STALE",
-                                color = Sky.danger,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                    }
-                }
-            } else if (settings.commandSyncEnabled) {
-                Text(
-                    "No team units heard yet.",
-                    color = Sky.textDim,
-                    fontSize = 9.sp,
-                )
-            }
-
-            Spacer(Modifier.size(2.dp))
-            Text("FOX TARGET", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-            OutlinedTextField(
-                value = foxLabel,
-                onValueChange = { foxLabel = it.take(24) },
-                label = { Text("Label", fontSize = 11.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+            // The ticker above redraws this line once a second, so a count that grew while
+            // the car was in a tunnel shows as soon as the fix is held.
+            val held = c.heldReports()
+            Text(
+                "${command.note} · ${command.sent} sent, ${command.received} received" +
+                    if (held > 0) " · $held held" else "",
+                color = if (command.connected) Sky.mesh else Sky.textDim,
+                fontSize = 9.sp,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+
+            DisclosureRow(
+                label = "FOX TARGET",
+                trailing = if (foxes.isEmpty()) "" else "${foxes.size}",
+                open = openFox,
+            ) { openFox = !openFox }
+            if (openFox) {
                 OutlinedTextField(
-                    value = foxLat,
-                    onValueChange = { foxLat = it },
-                    label = { Text("Lat", fontSize = 11.sp) },
+                    value = foxLabel,
+                    onValueChange = { foxLabel = it.take(24) },
+                    label = { Text("Label", fontSize = 11.sp) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = foxLon,
-                    onValueChange = { foxLon = it },
-                    label = { Text("Lon", fontSize = 11.sp) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Broadcast the target to the team",
-                    color = Sky.text,
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = settings.foxActive,
-                    onCheckedChange = { on -> c.settingsStore.update { it.copy(foxActive = on) } },
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallAction("SET TARGET", Sky.warn) {
-                    val lat = foxLat.trim().toDoubleOrNull()
-                    val lon = foxLon.trim().toDoubleOrNull()
-                    if (lat == null || lon == null) {
-                        foxNotice = "NOT SENT — ENTER LAT AND LON"
-                    } else if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ||
-                        (lat == 0.0 && lon == 0.0)
-                    ) {
-                        foxNotice = "NOT SENT — CHECK THE COORDINATES"
-                    } else {
-                        c.settingsStore.update {
-                            it.copy(
-                                foxActive = true,
-                                foxLabel = foxLabel.trim(),
-                                foxLat = lat,
-                                foxLon = lon,
-                            )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = foxLat,
+                        onValueChange = { foxLat = it },
+                        label = { Text("Lat", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = foxLon,
+                        onValueChange = { foxLon = it },
+                        label = { Text("Lon", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Broadcast the target to the team",
+                        color = Sky.text,
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.foxActive,
+                        onCheckedChange = { on -> c.settingsStore.update { it.copy(foxActive = on) } },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallAction("SET TARGET", Sky.warn) {
+                        val lat = foxLat.trim().toDoubleOrNull()
+                        val lon = foxLon.trim().toDoubleOrNull()
+                        if (lat == null || lon == null) {
+                            foxNotice = "NOT SENT — ENTER LAT AND LON"
+                        } else if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ||
+                            (lat == 0.0 && lon == 0.0)
+                        ) {
+                            foxNotice = "NOT SENT — CHECK THE COORDINATES"
+                        } else {
+                            c.settingsStore.update {
+                                it.copy(
+                                    foxActive = true,
+                                    foxLabel = foxLabel.trim(),
+                                    foxLat = lat,
+                                    foxLon = lon,
+                                )
+                            }
+                            foxNotice = if (c.publishFox()) "FOX SENT" else "NOT SENT — NO BROKER"
                         }
-                        foxNotice = if (c.publishFox()) "FOX SENT" else "NOT SENT — NO BROKER"
                     }
                 }
+                if (foxNotice.isNotBlank()) {
+                    Text(
+                        foxNotice,
+                        color = if (foxNotice.startsWith("NOT SENT")) Sky.danger else Sky.mesh,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
             }
-            if (foxNotice.isNotBlank()) {
-                Text(
-                    foxNotice,
-                    color = if (foxNotice.startsWith("NOT SENT")) Sky.danger else Sky.mesh,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            // A target is only a hunt once a searcher can walk to it: range and bearing from
-            // this phone's own fix, for every fox the team has sent.
+            // The range list stays visible while a fox is out, whether or not the inputs are
+            // open: a searcher needs the distance, not the form.
             if (foxes.isNotEmpty()) {
-                Text(
-                    "RANGE TO FOXES",
-                    color = Sky.textDim,
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
                 for (f in foxes.sortedByDescending { it.at }.take(4)) {
                     val aim = fix?.let { FoxHunt.rangeAndBearing(it.lat, it.lon, f) }
                     Row(
@@ -629,26 +405,178 @@ fun ResponderCard(c: Container, settings: Settings) {
                 }
             }
 
-            Spacer(Modifier.size(2.dp))
-            Text(
-                "BLUE FORCE $blue · TARGETS $targets",
-                color = colour,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-            )
-            Text(
-                "Agency kit is blue force; plate readers and trackers are targets.",
-                color = Sky.textDim,
-                fontSize = 9.sp,
-            )
+            DisclosureRow(
+                label = "TEAM & LINKS",
+                trailing = settings.responderTeam.ifBlank { "no tag" },
+                open = openLinks,
+            ) { openLinks = !openLinks }
+            if (openLinks) {
+                OutlinedTextField(
+                    value = tag,
+                    onValueChange = { tag = MissionQrPayload.sanitizeTeam(it) },
+                    label = { Text("Team tag", fontSize = 11.sp) },
+                    placeholder = { Text("MEDIC 1", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((hex, swatch) in TEAM_COLORS) {
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(swatch)
+                                .border(
+                                    width = if (settings.responderColor == hex) 2.dp else 1.dp,
+                                    color = if (settings.responderColor == hex) Sky.text else Sky.outline,
+                                    shape = RoundedCornerShape(7.dp),
+                                )
+                                .clickable { c.settingsStore.update { it.copy(responderColor = hex) } },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallAction("SAVE TAG", colour) {
+                        c.settingsStore.update {
+                            it.copy(responderTeam = tag, responderEnabled = true)
+                        }
+                    }
+                    SmallAction("CLEAR TAG", Sky.textDim) {
+                        tag = ""
+                        c.settingsStore.update { it.copy(responderTeam = "") }
+                    }
+                }
 
-            Spacer(Modifier.size(2.dp))
-            SmallAction("PURGE MISSION DATA", Sky.danger) { confirmPurge = true }
-            Text(
-                "Wipes drives, signals, team intel and the mission key. Wired copies are not touched.",
-                color = Sky.textDim,
-                fontSize = 9.sp,
-            )
+                ToggleRow(
+                    Icons.Filled.PlayArrow,
+                    Sky.mesh,
+                    "Keep running",
+                    "GPS, logging and peer sync with the screen off",
+                    settings.keepRunning,
+                ) { on -> c.settingsStore.update { it.copy(keepRunning = on) } }
+                ToggleRow(
+                    Icons.Filled.Lock,
+                    Sky.cyan,
+                    "Encrypt links",
+                    "AES-256-GCM for BLE peer packets and the command router",
+                    settings.encryptLinks,
+                ) { on -> c.settingsStore.update { it.copy(encryptLinks = on) } }
+                ToggleRow(
+                    Icons.Filled.Wifi,
+                    Sky.satellite,
+                    "Command router",
+                    "Team positions, watch hits and fox targets on the LAN broker",
+                    settings.commandSyncEnabled,
+                ) { on -> c.settingsStore.update { it.copy(commandSyncEnabled = on) } }
+                ToggleRow(
+                    Icons.Filled.Visibility,
+                    Sky.warn,
+                    "Public WiGLE upload",
+                    "Off by default: a mission record stays on the team's equipment",
+                    settings.wigleUploadAllowed,
+                ) { on -> c.settingsStore.update { it.copy(wigleUploadAllowed = on) } }
+
+                Text("MISSION KEY", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text(
+                    if (key != null) "KEY ${MissionCrypto.fingerprint(key)}" else "no key loaded",
+                    color = if (key != null) Sky.cyan else Sky.warn,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallAction("GENERATE", Sky.cyan) {
+                        val fresh = MissionCrypto.newKey()
+                        c.settingsStore.update {
+                            it.copy(missionKey = MissionCrypto.encodeKey(fresh), encryptLinks = true)
+                        }
+                    }
+                    SmallAction("SHOW QR", Sky.mesh) {
+                        if (key != null) showQr = true
+                    }
+                    SmallAction("SCAN QR", Sky.logged) { scanning = true }
+                    if (key != null) {
+                        SmallAction("CLEAR", Sky.textDim) {
+                            c.settingsStore.update { it.copy(missionKey = "") }
+                        }
+                    }
+                }
+                Text(
+                    "Scan the QR on the command laptop or lead phone. The key loads in one frame.",
+                    color = Sky.textDim,
+                    fontSize = 9.sp,
+                )
+
+                Text("COMMAND ROUTER", color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                OutlinedTextField(
+                    value = broker,
+                    onValueChange = { broker = it },
+                    label = { Text("Broker", fontSize = 11.sp) },
+                    placeholder = { Text("ssl://192.168.1.10:8883", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = topic,
+                    onValueChange = { topic = it },
+                    label = { Text("Topic prefix", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        label = { Text("Broker user", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("Broker password", fontSize = 11.sp) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallAction("APPLY", Sky.satellite) {
+                        c.settingsStore.update {
+                            it.copy(
+                                commandBroker = broker.trim(),
+                                commandTopic = topic.trim(),
+                                commandUser = user.trim(),
+                                commandPass = pass,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "A broker login keeps other phones out. ssl:// encrypts the link and needs a " +
+                        "certificate this phone already trusts.",
+                    color = Sky.textDim,
+                    fontSize = 9.sp,
+                )
+
+                Text(
+                    "BLUE FORCE $blue · TARGETS $targets",
+                    color = colour,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Text(
+                    "Agency kit is blue force; plate readers and trackers are targets.",
+                    color = Sky.textDim,
+                    fontSize = 9.sp,
+                )
+
+                SmallAction("PURGE MISSION DATA", Sky.danger) { confirmPurge = true }
+                Text(
+                    "Wipes drives, signals, team intel and the mission key. Wired copies are not touched.",
+                    color = Sky.textDim,
+                    fontSize = 9.sp,
+                )
+            }
         }
     }
 
@@ -728,9 +656,27 @@ fun ResponderCard(c: Container, settings: Settings) {
 private fun sent(ok: Boolean, what: String): String =
     if (ok) "$what SENT" else "NOT SENT — NO BROKER"
 
-/** The status words that follow a unit name. */
-private fun statusSuffix(status: String): String =
-    TeamSignal.label(status).let { if (it.isBlank()) "" else " · $it" }
+/** A folded part of the card: one tap opens or closes it. */
+@Composable
+private fun DisclosureRow(label: String, trailing: String, open: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(Sky.surfaceHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Sky.textDim, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        if (trailing.isNotBlank()) {
+            Spacer(Modifier.width(6.dp))
+            Text(trailing, color = Sky.cyan, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(if (open) "▼" else "▲", color = Sky.textDim, fontSize = 10.sp)
+    }
+}
 
 @Composable
 private fun PresetButton(
@@ -774,4 +720,3 @@ private fun ToggleRow(
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
-
