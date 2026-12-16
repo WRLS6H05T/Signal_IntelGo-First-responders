@@ -1,6 +1,6 @@
 <div align="center">
 
-  <h1>Signal_IntelGo</h1>
+  <h1>Signal_IntelGo First Responders</h1>
 
   <p><b>Live airspace and RF awareness for Android, built around a Wi-Fi / BLE war-driving recorder.</b></p>
 
@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest"><b>Download</b></a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/releases">Releases</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/issues">Issues</a>
+    <a href="https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/releases/latest"><b>Download</b></a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/releases">Releases</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/issues">Issues</a>
   </p>
 
 </div>
@@ -63,9 +63,9 @@ scale** by how strong the best signal was at each fix.
 
 ## Install
 
-**Install or update:** [download the latest APK](https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest) - that page always lists the newest build, whose asset is named for its version. It is signed with the same key as every earlier build, so Android installs it over the old one instead of demanding an uninstall.
+**Install or update:** [download the latest APK](https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/releases/latest) - that page always lists the newest build, whose asset is named for its version. It is signed with the same key as every earlier build, so Android installs it over the old one instead of demanding an uninstall. This edition has its own app id, so it installs beside the original Signal_IntelGo.
 
-Each build is attached under [Releases](https://github.com/WRLS6H05T/Signal_IntelGo/releases) as the *Assets* of the **Latest build**, not in the file tree: it is rebuilt by CI on every push. Setup -> About shows the installed build (for example `Signal_IntelGo 1.2.0`), and the release notes name the commit it was built from, so the two can be compared.
+Each build is attached under [Releases](https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/releases) as the *Assets* of the **Latest build**, not in the file tree: it is rebuilt by CI on every push. Setup -> About shows the installed build (for example `Signal_IntelGo First Responders 1.2.0`), and the release notes name the commit it was built from, so the two can be compared.
 
 ---
 
@@ -243,10 +243,10 @@ are assigned here, the session is recorded here - and the phone is what you carr
 the desk.
 
 **Download the desk build:** every push publishes the desk on the same release as the phone, so
-[the latest release](https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest) carries both ends.
-The installer carries the same version as the APK - `Signal_IntelGo-Desktop-1.2.0-windows.msi`, or
+[the latest release](https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/releases/latest) carries both ends.
+The installer carries the same version as the APK - `Signal_IntelGo-First-Responders-Desktop-1.2.0-windows.msi`, or
 `...-windows.zip`, the portable bundle, on a run where the MSI could not be built, and
-`Signal_IntelGo-Desktop-1.2.0-linux.deb` for Linux. Both ends of a build always carry the same
+`Signal_IntelGo-First-Responders-Desktop-1.2.0-linux.deb` for Linux. Both ends of a build always carry the same
 version. The bundle brings its own runtime:
 nothing has to be installed first.
 
@@ -281,8 +281,7 @@ its own glyph and switches its layer when clicked.
 
 Building the desk fetches one dependency that this licence does not cover: the BLE peer link is
 `org.simpleble:simplejavable`, under BUSL-1.1 - free for non-commercial use, each release
-becoming GPL-3.0 four years after it ships. That licence covers the desk build alone: the
-Android APK, and so the F-Droid listing, links none of it.
+becoming GPL-3.0 four years after it ships. That licence covers the desk build alone: the Android APK links none of it.
 
 | Panel | What it does |
 | --- | --- |
@@ -559,21 +558,21 @@ first real handset fix takes over again, and the behaviour is a switch.
 
 ## Installing and updating without a cable or an SD card
 
-Each build is published as its own release with its own file name - `Signal_IntelGo-1.2.0.apk`,
-then `Signal_IntelGo-1.2.1.apk`, and so on. That is deliberate: one fixed file name per build
+Each build is published as its own release with its own file name - `Signal_IntelGo-First-Responders-1.2.0.apk`,
+then `Signal_IntelGo-First-Responders-1.2.1.apk`, and so on. That is deliberate: one fixed file name per build
 means the asset is deleted and re-uploaded on every push, and a download that overlaps a build
 then resumes against a file that no longer exists, which is what leaves the phone stuck on the
 last megabyte of a download it can never open. Take the APK from the newest release on the page
 and the transfer always matches the file. A download that is already stuck will not recover:
 cancel it in the browser downloads list before starting the new one.
 
-Every push to `main` builds the app on GitHub Actions and publishes it as the latest release:
+Every push to `first-responders` builds the app on GitHub Actions and publishes it as the latest release:
 
-    https://github.com/WRLS6H05T/Signal_IntelGo/releases/latest
+    https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/releases/latest
 
-Open that link on the phone, download it and tap the file: Android installs it over the running
-app. The page link never changes, so it can be bookmarked or kept on the home screen, and the
-is replaced automatically on each push.
+Open that link on the phone, download it and tap the file: Android updates the First Responders
+app over the old one. It keeps its own app id, so it sits beside the original signal app.
+The page link never changes, so it can be bookmarked or kept on the home screen.
 
 Builds are signed with the key committed in `keystore/signal-intelgo.jks` (settings in
 `keystore.properties`) instead of a machine-specific debug key, which is what lets a GitHub
@@ -587,77 +586,9 @@ The workflow runs the unit tests before it builds, so a red build never becomes 
 
 ## F-Droid
 
-The same APK is published as an F-Droid repository as well, so a phone that already runs F-Droid
-installs and updates it from the client instead of a browser download:
-
-```
-https://raw.githubusercontent.com/WRLS6H05T/Signal_IntelGo/fdroid-repo/repo
-```
-
-Add it under **F-Droid -> Settings -> Repositories -> Add** and paste that URL. `.github/workflows/fdroid.yml`
-builds and signs the APK, runs `fdroid update` over it, and force-pushes the resulting `repo/`
-directory to the `fdroid-repo` branch, which GitHub serves as a plain directory: `index-v1.jar` sits
-beside the APK and the icons under `icons/`, so the client's relative paths resolve. That branch is
-generated - it holds one commit per build, replacing the last, and nothing reads it but F-Droid. It
-is a *simple binary repo*: F-Droid serves the APK that workflow built and never
-builds the app itself. That APK is the same `assembleDebug` artifact the GitHub release carries,
-signed with the same key and carrying the same `versionCode`, so the two downloads for one commit are
-one binary and moving between them is not a reinstall.
-
-The repository is signed with `fdroid/repo-key.jks` (alias `signal-intelgo-repo`). Its SHA-256
-fingerprint is
-
-```
-84:82:0F:BE:82:69:1E:A8:DB:52:1F:78:AA:9A:6F:38:3F:B9:71:C3:D0:73:90:AE:CC:29:1E:91:D0:EA:D1:C8
-```
-
-F-Droid prints that fingerprint under the repository once it is added; if it differs, the index did
-not come from this repository and the repo should be removed.
-
-The index jars on that branch are signed with SHA-256, and the fingerprint above is unchanged by
-it. fdroidserver signs `index-v1.jar` and `index.jar` with SHA1withRSA whatever the JDK supports -
-its `signindex.py` says old clients can verify nothing stronger - while `entry.jar`, the index-v2
-entry point a current client reads, is already signed with SHA-256 by apksigner. A JDK 21
-`jarsigner` refuses a SHA-1 jar outright ("treated as unsigned"), so `fdroid/resign_index.py`
-re-signs the two v1 jars with SHA-256 after `fdroid update`, re-reads the certificate fingerprint
-before and after, and fails the run if it moved. Re-signing changes the digest algorithm and not
-the certificate, which is what F-Droid pins, so no phone removes and re-adds the repository: the
-only clients that lose anything are those too old to verify a SHA-256 jar signature, and those
-are older than the Android 8 this app already requires. The key is committed on purpose, for
-the same reason the app key is: CI has to sign an index with no human present, and a stable key is
-what lets the client keep trusting the repo between builds. It signs only the index of a personal
-repo whose app signing key is already in the repository, so write access to this repository already
-meant the ability to sign an APK Android accepts as this app. To keep the key out of the repo
-instead, generate a fresh keystore, hold it in a repository secret, decode it in the workflow and
-point `fdroid/config.yml` at it - the fingerprint changes, so every user removes and re-adds the URL.
-
-`fdroid/` holds the sources (config, `metadata/dev.skyward.rf.yml`, the keystore); `fdroid/repo/` is
-generated by `fdroid update` and ignored by git. The listing names the licence the repository
-actually carries - GPL-3.0-or-later, in `LICENSE` - because a listing that states something about
-the code that the code does not say is the one line F-Droid will not publish.
-
-### Listing it on f-droid.org
-
-What the workflow publishes is a repository, not a listing: the client installs and updates from
-that URL, but the app shows up in F-Droid's own search only once it is in the official catalogue.
-That catalogue is built from `fdroid/fdroiddata/dev.skyward.rf.yml` here, submitted as
-`metadata/dev.skyward.rf.yml` in a merge request against
-<https://gitlab.com/fdroid/fdroiddata>. Nothing in this repository can open that request - it needs
-an account there, and a reviewer reads the build before it is accepted - and the app is not there
-today.
-
-Two consequences worth knowing before opening it:
-
-- f-droid.org builds the app itself and signs it with its own key, so the official listing is a
-  different signature from this repository's APK and from the GitHub release. A phone moving
-  between them uninstalls and reinstalls once; there is no update path across that boundary.
-- Their builders compile the checkout, which contains the keys this repository publishes with
-  (`keystore/`, `keystore.properties`, `fdroid/repo-key.jks`). They are no use to that build and a
-  scanner flags them, so rotating them first is the cleaner route - at the cost of one reinstall
-  for everyone on the current release.
-
-Each new release needs a new `Builds` entry in that recipe: the version comes from the commit
-count rather than a tag, so `versionName` is `1.2.<commits after the 1.2.0 anchor>` and `versionCode` is `git rev-list --count HEAD` plus one. Both come from `gradle.properties`.
+This edition is not published on F-Droid. Use the GitHub releases page above for the APK and
+the desk installers. The original Signal_IntelGo app has its own F-Droid repository; this edition
+keeps its own app id and its own release files so the two can sit side by side.
 
 ## WiGLE
 
@@ -1187,5 +1118,5 @@ it.
 ---
 
 <div align="center">
-  <sub><b>W1R3L3556H05T</b> &nbsp;·&nbsp; <a href="https://fwstore.attaky.com/en/">Attaky</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo">Repository</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo/issues">Issues</a></sub>
+  <sub><b>W1R3L3556H05T</b> &nbsp;·&nbsp; <a href="https://fwstore.attaky.com/en/">Attaky</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo-First-responders">Repository</a> &nbsp;·&nbsp; <a href="https://github.com/WRLS6H05T/Signal_IntelGo-First-responders/issues">Issues</a></sub>
 </div>

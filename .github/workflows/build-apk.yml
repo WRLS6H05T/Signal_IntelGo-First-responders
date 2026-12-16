@@ -131,7 +131,7 @@ jobs:
           PATCH=$((BUILD - ANCHOR))
           if [ "$PATCH" -lt 0 ]; then PATCH=0; fi
           VERSION="$BASE.$PATCH"
-          NAME="Signal_IntelGo-$VERSION.apk"
+          NAME="Signal_IntelGo-First-Responders-$VERSION.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -143,7 +143,7 @@ jobs:
       - name: Upload the artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Signal_IntelGo-${{ steps.apk.outputs.version }}
+          name: Signal_IntelGo-First-Responders-${{ steps.apk.outputs.version }}
           path: ${{ steps.apk.outputs.name }}
           if-no-files-found: error
 
@@ -153,14 +153,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Signal_IntelGo ${{ steps.apk.outputs.version }}
+          name: Signal_IntelGo First Responders ${{ steps.apk.outputs.version }}
           body: |
             `${{ steps.apk.outputs.name }}` - version ${{ steps.apk.outputs.version }},
             versionCode ${{ steps.apk.outputs.code }}.
 
             Built from ${{ github.sha }} on branch ${{ github.ref_name }}. Download the APK
-            below and open it on the phone: Android installs it over the running app, because it
-            is signed with the same key as every earlier build.
+            below and open it on the phone: Android installs it over the running First Responders
+            app, because it is signed with the same key as every earlier build. Its own app id
+            keeps it beside the original Signal_IntelGo.
           files: ${{ steps.apk.outputs.name }}
           make_latest: true
           # A duplicate name must fail loudly rather than be swapped under a downloader.
@@ -232,7 +233,7 @@ jobs:
           VERSION="$BASE.$PATCH"
           SRC=$(ls desktop/build/compose/binaries/main/msi/*.msi 2>/dev/null | head -1 || true)
           if [ -n "$SRC" ]; then
-            NAME="Signal_IntelGo-Desktop-$VERSION-windows.msi"
+            NAME="Signal_IntelGo-First-Responders-Desktop-$VERSION-windows.msi"
             cp "$SRC" "$NAME"
           else
             # jpackage needs the WiX toolset for an MSI. A runner without it should still ship
@@ -240,7 +241,7 @@ jobs:
             echo "no MSI was produced - publishing the portable bundle instead"
             ./gradlew :desktop:createDistributable --console=plain
             APP=$(ls -d desktop/build/compose/binaries/main/app/*/ | head -1)
-            NAME="Signal_IntelGo-Desktop-$VERSION-windows.zip"
+            NAME="Signal_IntelGo-First-Responders-Desktop-$VERSION-windows.zip"
             # Compress-Archive rather than zip: Git Bash on the Windows runner has no zip, and
             # a fallback that cannot run is not a fallback.
             powershell.exe -NoProfile -Command "Compress-Archive -Path '${APP}*' -DestinationPath '$NAME' -Force"
@@ -310,13 +311,13 @@ jobs:
           VERSION="$BASE.$PATCH"
           SRC=$(ls desktop/build/compose/binaries/main/deb/*.deb 2>/dev/null | head -1 || true)
           if [ -n "$SRC" ]; then
-            NAME="Signal_IntelGo-Desktop-$VERSION-linux.deb"
+            NAME="Signal_IntelGo-First-Responders-Desktop-$VERSION-linux.deb"
             cp "$SRC" "$NAME"
           else
             echo "no .deb was produced - publishing the portable bundle instead"
             ./gradlew :desktop:createDistributable --console=plain
             APP=$(ls -d desktop/build/compose/binaries/main/app/*/ | head -1)
-            NAME="Signal_IntelGo-Desktop-$VERSION-linux.zip"
+            NAME="Signal_IntelGo-First-Responders-Desktop-$VERSION-linux.zip"
             (cd "$APP" && zip -qr "$GITHUB_WORKSPACE/$NAME" .)
           fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"

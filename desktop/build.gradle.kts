@@ -66,9 +66,9 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
-            packageName = "SignalIntelGo"
+            packageName = "SignalIntelGoFirstResponders"
             packageVersion = releaseVersion
-            description = "Signal IntelGo command centre: sensor boards, sweeps and sessions"
+            description = "Signal IntelGo First Responders command centre: sensor boards, sweeps and sessions"
             // The app's own mark in the installer, on the shortcut, in the taskbar and on the
             // desktop entry. Without it jpackage stamps the Compose default on an otherwise
             // branded product, which is what "the desk has no icon" looked like. macOS keeps the

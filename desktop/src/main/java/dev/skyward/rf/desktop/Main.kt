@@ -58,7 +58,7 @@ fun main() = application {
 
     Window(
         onCloseRequest = ::exitApplication,
-        title = "Signal IntelGo · Command Center",
+        title = "Signal IntelGo First Responders · Command Center",
         // A command centre opens maximised: the globe wants every pixel, and a fixed size put
         // the session bar below the screen edge on a 864-pixel-tall display.
         state = rememberWindowState(placement = WindowPlacement.Maximized),

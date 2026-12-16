@@ -731,7 +731,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                 }.getOrNull()
                             }
                             Text(
-                                "Signal_IntelGo ${version ?: "1.1"}",
+                                "Signal_IntelGo First Responders ${version ?: "?"}",
                                 color = Sky.text,
                                 fontSize = 13.sp,
                             )
