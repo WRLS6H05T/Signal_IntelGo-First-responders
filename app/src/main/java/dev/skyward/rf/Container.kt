@@ -39,6 +39,7 @@ import dev.skyward.rf.sky.AirspaceEngine
 import dev.skyward.rf.sky.CameraSource
 import dev.skyward.rf.sky.KiwiSource
 import dev.skyward.rf.sky.IncidentSource
+import dev.skyward.rf.sky.LandmarkPasses
 import dev.skyward.rf.scan.EspTerminal
 import dev.skyward.rf.sky.Esp32Source
 import dev.skyward.rf.sky.MeshSource
@@ -103,6 +104,9 @@ class Container(context: Context) {
     val settings get() = settingsStore.current
 
     val logged = LoggedRegistry(FileStore(File(rootData, "logged").apply { mkdirs() }))
+
+    /** Mapped camera landmarks this phone has driven or walked past. */
+    val landmarks = LandmarkPasses(FileStore(File(rootData, "landmarks").apply { mkdirs() }))
 
     /** Every signal heard with a fix, placed where it was heard and coloured by strength. */
     val signalLog = SignalLog(FileStore(File(rootData, "signals").apply { mkdirs() }))
@@ -874,6 +878,7 @@ class Container(context: Context) {
                 phoneFix = LatLon(fix.lat, fix.lon)
                 phoneAccuracyM = fix.accuracyM.toDouble()
                 _observer.value = LatLon(fix.lat, fix.lon)
+                landmarks.see(LatLon(fix.lat, fix.lon), airspace.state.value.cameras)
                 signalLog.record(
                     // Only this handset's own findings: a peer's or a board's networks are
                     // logged at *their* fix, and re-logging them here at this one would move

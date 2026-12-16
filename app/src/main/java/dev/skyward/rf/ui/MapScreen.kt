@@ -136,6 +136,8 @@ data class MapMarker(
     val camera: CameraKind? = null,
     /** A mapped camera's own feed: opened outside the app, null when none is mapped. */
     val feedUrl: String? = null,
+    /** A mapped camera landmark this phone has driven or walked past: drawn with a gold dot. */
+    val landmarkPassed: Boolean = false,
     /** The public KiwiSDR this marker is, when it is a receiver rather than a catch. */
     val kiwi: KiwiSdrView? = null,
     /** The live dispatch call this marker is, when it is a wreck or a medical emergency. */
@@ -383,6 +385,9 @@ private val IssGold = Color(0xFFFFC53D)
 /** The BIRDS-3 set takes a warmer gold when caught: three first satellites, not the station. */
 private val BirdsGold = Color(0xFFFFD166)
 
+/** A mapped landmark the phone has passed on foot or by car gets its own gold dot. */
+private val LandmarkGold = Color(0xFFFFD000)
+
 /** NORAD 25544 is the station; the name never decides, because SWISSCUBE also contains "ISS". */
 private fun isIss(m: MapMarker): Boolean = m.station
 
@@ -477,6 +482,8 @@ fun buildMarkers(
     /** "km" or "mi": the marker card is the only place a distance is written down. */
     distanceUnit: String,
     minScore: Int,
+    /** Mapped camera landmarks the phone has driven or walked past. */
+    passedLandmarks: Set<String> = emptySet(),
     /** A worldwide feed is tens of thousands of points; the map plots the nearest slice. */
     maxAircraft: Int = 900,
     /**
@@ -793,6 +800,7 @@ fun buildMarkers(
                 key = "CAM:${cam.kind.name}:${cam.id}",
                 layer = Layer.CAMERA,
                 camera = cam.kind,
+                landmarkPassed = cam.id in passedLandmarks,
                 lat = cam.lat,
                 lon = cam.lon,
                 title = cam.name,
@@ -1049,6 +1057,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
     val crew by c.issCrew.state.collectAsState()
     // The registry is the map's memory for mesh: an entity outlives the feed that found it.
     val loggedEntities by c.logged.state.collectAsState()
+    val passedLandmarks by c.landmarks.passed.collectAsState()
     val loggedMesh = remember(loggedEntities) {
         loggedEntities.values.filter { it.layer == Layer.MESH }
     }
@@ -1064,6 +1073,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
         sky, showSats, showAir, showDrones, showMesh, showCells, showEsp32, showWatch,
         showCameras, showKiwi, showWrecks, showMedic, showTraffic,
         settings.dropWeakDots, settings.distanceUnit,
+        passedLandmarks,
         peerIntel,
         crew, loggedMesh,
     ) {
@@ -1086,6 +1096,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
                 showTraffic = showTraffic,
                 distanceUnit = settings.distanceUnit,
                 minScore = if (settings.dropWeakDots) 20 else 0,
+                passedLandmarks = passedLandmarks,
                 peerEntities = peerIntel,
                 loggedMesh = loggedMesh,
                 issCrew = crew,
@@ -2553,6 +2564,12 @@ private fun TacticalMap(
 
                 val base = markerColor(m, entityRing)
                 val color = base.copy(alpha = a)
+                // A passed landmark gets a dark glyph over its gold dot so both read clearly.
+                val glyphColor = if (m.landmarkPassed && m.layer == Layer.CAMERA) {
+                    Sky.bg.copy(alpha = a)
+                } else {
+                    color
+                }
                 val p = Offset(pa.x, pa.y)
 
                 // tether down to the ground point: the height cue that makes it airborne
@@ -2629,9 +2646,16 @@ private fun TacticalMap(
                     drawCircle(color = IssGold.copy(alpha = 0.22f * a), radius = iconR * 1.8f, center = p)
                 }
                 if (m.layer == Layer.CAMERA) {
-                    // A disc under the glyph: a camera is a few bracket strokes, and an unlogged
-                    // one has no ring to give it any weight over the photo basemap.
-                    drawCircle(color = base.copy(alpha = 0.18f * a), radius = r * 1.75f, center = p)
+                    if (m.landmarkPassed) {
+                        // A mapped landmark this phone drove or walked past gets a gold dot:
+                        // the dark rim keeps the dot visible over a light street tile.
+                        drawCircle(color = Sky.bg.copy(alpha = 0.95f * a), radius = r * 1.55f, center = p)
+                        drawCircle(color = LandmarkGold.copy(alpha = a), radius = r * 1.35f, center = p)
+                    } else {
+                        // A disc under the glyph: a camera is a few bracket strokes, and an unlogged
+                        // one has no ring to give it any weight over the photo basemap.
+                        drawCircle(color = base.copy(alpha = 0.18f * a), radius = r * 1.75f, center = p)
+                    }
                 }
                 // One glyph per marker, guarded on its own: a throw here used to skip every
                 // marker after it, which is how whole layers vanished while earlier ones drew.
@@ -2654,7 +2678,7 @@ private fun TacticalMap(
                         // A mapped camera is a camera: the same lens-on-a-bracket the watch
                         // layer uses, in the family's own colour - grey for a CCTV camera, the
                         // plate reader's rose for a Flock unit.
-                        Layer.CAMERA -> drawCameraIcon(p, r, color)
+                        Layer.CAMERA -> drawCameraIcon(p, r, glyphColor)
                         Layer.DRONE -> {
                             // A drone with a track is a triangle, but a smaller one than an
                             // airliner: the two must not read as the same weight in the sky.

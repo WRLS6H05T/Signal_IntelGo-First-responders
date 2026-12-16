@@ -5,6 +5,7 @@ import dev.skyward.rf.core.CameraView
 import dev.skyward.rf.core.Layer
 import dev.skyward.rf.sky.AirspaceEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,6 +42,7 @@ class CameraMarkerTest {
         cameras: List<CameraView>,
         showCameras: Boolean = true,
         minScore: Int = 0,
+        passedLandmarks: Set<String> = emptySet(),
     ): List<MapMarker> = buildMarkers(
         sky = AirspaceEngine.SkyState(cameras = cameras),
         showSats = false,
@@ -53,6 +55,7 @@ class CameraMarkerTest {
         showCameras = showCameras,
         distanceUnit = "km",
         minScore = minScore,
+        passedLandmarks = passedLandmarks,
     )
 
     @Test
@@ -109,6 +112,20 @@ class CameraMarkerTest {
         )
 
         assertEquals(2, out.size)
+    }
+
+    @Test
+    fun `a mapped camera passed on the road is marked for a gold dot`() {
+        val out = markers(
+            listOf(
+                cam("node/1", CameraKind.CCTV),
+                cam("node/2", CameraKind.CCTV),
+            ),
+            passedLandmarks = setOf("node/2"),
+        )
+
+        assertFalse(out.first { it.key.contains("node/1") }.landmarkPassed)
+        assertTrue(out.first { it.key.contains("node/2") }.landmarkPassed)
     }
 
     @Test

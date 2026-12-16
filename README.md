@@ -97,7 +97,8 @@ tables counted fifty.
 
 **Mapped cameras** are the one layer no radio hears. CCTV cameras are read from OpenStreetMap
 through the Overpass API within three kilometres of the phone, refreshed every ten minutes or
-after a kilometre of travel. A CCTV camera gets a grey dome. Tap one for its card - operator,
+after a kilometre of travel. A CCTV camera gets a grey dome. Drive or walk within 50 m of one
+and it gets a gold dot, kept across restarts. Tap one for its card - operator,
 vendor, housing, facing, mount, zone, distance - and, when the mapping carries one, an **OPEN
 LIVE FEED** button that hands the camera's own HLS, MJPEG or web link to whatever app can play
 it. Mapped Flock plate readers are filtered out on the phone: the feed still reads them, but no
