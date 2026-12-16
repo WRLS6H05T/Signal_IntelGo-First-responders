@@ -2,16 +2,15 @@ package dev.skyward.rf
 
 import android.content.Context
 import android.os.Build
+import dev.skyward.rf.audio.AlertSounds
 import dev.skyward.rf.core.FileStore
 import dev.skyward.rf.core.LatLon
 import dev.skyward.rf.core.Layer
 import dev.skyward.rf.core.RfKind
 import dev.skyward.rf.core.RfObservation
-import dev.skyward.rf.core.Watcher
 import dev.skyward.rf.core.Settings
 import dev.skyward.rf.core.SettingsStore
 import dev.skyward.rf.core.Units
-import dev.skyward.rf.core.VoiceStyles
 import dev.skyward.rf.fr.CommandChannel
 import dev.skyward.rf.fr.CommandKind
 import dev.skyward.rf.fr.CommandMessage
@@ -22,7 +21,6 @@ import dev.skyward.rf.fr.MissionService
 import dev.skyward.rf.fr.PositionOutbox
 import dev.skyward.rf.fr.TeamSignal
 import dev.skyward.rf.fr.TrackExport
-import dev.skyward.rf.voice.WatcherVoice
 import dev.skyward.rf.location.LocationTracker
 import dev.skyward.rf.net.IssCrew
 import dev.skyward.rf.net.WeatherFeed
@@ -105,15 +103,6 @@ class Container(context: Context) {
     val settings get() = settingsStore.current
 
     val logged = LoggedRegistry(FileStore(File(rootData, "logged").apply { mkdirs() }))
-
-    /**
-     * Watch hits in the order they appeared, with the moment they did.
-     *
-     * A timed update has to say what is new since the last one, and a WatchView carries no
-     * timestamp of its own, so the sighting is stamped as it joins the list.
-     */
-    private val recentAlerts =
-        java.util.concurrent.CopyOnWriteArrayList<Pair<Long, dev.skyward.rf.core.WatchView>>()
 
     /** Every signal heard with a fix, placed where it was heard and coloured by strength. */
     val signalLog = SignalLog(FileStore(File(rootData, "signals").apply { mkdirs() }))
@@ -243,8 +232,8 @@ class Container(context: Context) {
     /** Who is aboard the station: keyless roster, cached on disk for a day. */
     val issCrew = IssCrew(http, FileStore(File(rootData, "iss").apply { mkdirs() }))
 
-    /** Hands-free Watcher: one wake word, the phone's own recogniser and speaker. */
-    val voice = WatcherVoice(appContext)
+    /** Plays a short tone for each watch family; no microphone and no speech. */
+    val alertSounds = AlertSounds()
 
     // ---------------- first responder ----------------
 
@@ -756,18 +745,6 @@ class Container(context: Context) {
     }
 
     init {
-        voice.onCommand = { cmd -> runCatching { handleVoice(cmd) } }
-
-        // The two switches are the whole lifecycle: voice on opens the microphone, voice off
-        // closes it, and the audio switch only silences the replies.
-        scope.launch {
-            settingsStore.state.collect { cfg ->
-                voice.audible = cfg.voiceAudio
-                voice.style = VoiceStyles.of(cfg.voiceGender)
-                if (cfg.voiceEnabled) voice.start() else voice.stop()
-            }
-        }
-
         // GPS is a switch, not a mute: off stops the receiver instead of ignoring its fixes, so
         // a session at a desk does not spend the battery on a chip nothing is reading.
         scope.launch {
@@ -811,18 +788,17 @@ class Container(context: Context) {
             }
         }
 
-        // Watch alerts in the glitched voice: every family alike - Flock, Axon, TASER, patrol-car
-        // routers, radio access points and trackers - one per device per five minutes and never
-        // two inside eight seconds, so a busy street does not turn the drive into a monologue.
+        // Watch alerts: a distinct tone for each family - Flock, Axon, TASER, patrol-car routers,
+        // radio access points and trackers - one per device per five minutes and never two inside
+        // eight seconds, so a busy street does not turn the drive into a wall of sound.
         scope.launch {
             val announced = HashMap<String, Long>()
             var lastAlert = 0L
             airspace.state.collect { sky ->
                 val cfg = settingsStore.current
-                if (!cfg.voiceEnabled || !cfg.voiceAudio) return@collect
-                // Each phone speaks for itself: the link shares the hits, not the job of
-                // announcing them, so a pair standing together can say one hit twice. That is
-                // the price of a link that cannot make the other phone do anything.
+                if (!cfg.alertSounds) return@collect
+                // Each phone plays its own tone: the link shares the hits, not the job of
+                // announcing them, so a pair standing together can sound one hit twice.
                 val now = System.currentTimeMillis()
                 if (now - lastAlert < alertGapMs) return@collect
                 val hit = sky.watch.firstOrNull { w ->
@@ -830,11 +806,7 @@ class Container(context: Context) {
                 } ?: return@collect
                 announced["${hit.kind.name}:${hit.id}"] = now
                 lastAlert = now
-                if (cfg.responderEnabled) {
-                    voice.speak(Watcher.responderAlert(hit))
-                } else {
-                    voice.speak(Watcher.alert(hit), glitch = true)
-                }
+                alertSounds.play(hit.kind)
             }
         }
     }
@@ -847,148 +819,6 @@ class Container(context: Context) {
      */
     fun sharingWithFriend(): Boolean =
         settingsStore.current.peerShareMode == PeerProtocol.SHARE_FRIEND
-
-    /**
-     * What a spoken command does. Screens are not changed here - the request goes into
-     * [WatcherVoice.nav] and the scaffold acts on it - but everything stateful is: logging,
-     * units and the audio switch.
-     *
-     * Nothing here travels: a command changes only the phone that heard it, because the link
-     * carries data and a command is not data.
-     */
-    private fun handleVoice(cmd: Watcher.Command) {
-        when (cmd) {
-            // Keyed up like an alert and signed off like one, but in the plain voice: it was
-            // asked for, so it is not the glitched delivery reserved for watch hits.
-            Watcher.Command.REPORT -> voice.speak(voiceReport(), report = true)
-            Watcher.Command.HELP -> voice.speak(Watcher.help())
-            Watcher.Command.MAP -> voice.nav.value = Watcher.Nav.Go(Watcher.Tab.MAP)
-            Watcher.Command.DRIVE -> voice.nav.value = Watcher.Nav.Go(Watcher.Tab.DRIVE)
-            Watcher.Command.LOG -> voice.nav.value = Watcher.Nav.Go(Watcher.Tab.LOG)
-            Watcher.Command.SETUP -> voice.nav.value = Watcher.Nav.Go(Watcher.Tab.SETUP)
-            Watcher.Command.OPEN_MENU -> voice.nav.value = Watcher.Nav.OpenMenu
-            Watcher.Command.CLOSE_MENU -> voice.nav.value = Watcher.Nav.CloseMenu
-            Watcher.Command.START ->
-                voice.speak(if (wardrive.start()) "Recording." else "Already recording.")
-            Watcher.Command.STOP -> {
-                val ended = wardrive.stop()
-                voice.speak(if (ended == null) "Not recording." else "Stopped.")
-            }
-            Watcher.Command.MILES -> {
-                settingsStore.update { it.copy(distanceUnit = Units.MILES) }
-                voice.speak("Miles.")
-            }
-            Watcher.Command.KILOMETRES -> {
-                settingsStore.update { it.copy(distanceUnit = Units.KM) }
-                voice.speak("Kilometres.")
-            }
-            Watcher.Command.CELSIUS -> {
-                settingsStore.update { it.copy(tempUnit = Units.CELSIUS) }
-                voice.speak("Celsius.")
-            }
-            Watcher.Command.FAHRENHEIT -> {
-                settingsStore.update { it.copy(tempUnit = Units.FAHRENHEIT) }
-                voice.speak("Fahrenheit.")
-            }
-            Watcher.Command.MUTE -> {
-                // Said before the switch is thrown, or the confirmation is the first thing
-                // muted.
-                voice.speak("Muting.")
-                settingsStore.update { it.copy(voiceAudio = false) }
-            }
-            Watcher.Command.UNMUTE -> {
-                settingsStore.update { it.copy(voiceAudio = true) }
-                voice.audible = true
-                voice.speak("Audio on.")
-            }
-            // The recogniser already treats "sleep" as the end of the session; this only
-            // matters if the command is ever routed from elsewhere.
-            Watcher.Command.SLEEP -> voice.speak("Standing down.")
-        }
-    }
-
-    /** The intel report, read from the live picture at the moment it is asked for. */
-    fun voiceReport(): String {
-        val sky = airspace.state.value
-        val totals = rf.totals()
-        val drive = wardrive.state.value
-        return Watcher.intelReport(
-            Watcher.ReportInput(
-                watches = sky.watch,
-                wifi = totals.wifi,
-                ble = totals.ble,
-                cells = sky.cells.size,
-                mesh = sky.mesh.size,
-                sats = sky.sats.size,
-                aircraft = sky.aircraft.size,
-                drones = sky.drones.size,
-                gps = observer.value != null,
-                logging = drive.active,
-                km = drive.km,
-                unit = settingsStore.current.distanceUnit,
-                logged = loggedCounts(),
-            ),
-            // The choice is read when it speaks, so a change in Setup is heard on the next one.
-            settingsStore.current.watcherReportStyle,
-            settingsStore.current.responderEnabled,
-        )
-    }
-
-    /**
-     * The Log tab's table as counts: the recorded entities per layer, plus every Wi-Fi network
-     * and Bluetooth device, which the signal table holds separately because each one is stored
-     * at the fix where it was heard.
-     */
-    private fun loggedCounts(): Watcher.Logged {
-        val signals = signalLog.snapshot()
-        return Watcher.Logged(
-            sats = logged.count(Layer.SATELLITE),
-            aircraft = logged.count(Layer.AIRCRAFT),
-            drones = logged.count(Layer.DRONE),
-            mesh = logged.count(Layer.MESH),
-            cells = logged.count(Layer.CELL),
-            esp32 = logged.count(Layer.ESP32),
-            watch = logged.count(Layer.WATCH),
-            wifi = signals.count { it.kind == RfKind.WIFI },
-            ble = signals.count { it.kind == RfKind.BLE },
-            subGhz = signals.count { it.kind == RfKind.SUBGHZ },
-        )
-    }
-
-    /**
-     * The timed intel update, read from the same picture the spoken report uses.
-     *
-     * The sightings are the watch list as it appeared during the last [minutes], stamped by the
-     * collector in [start], so the update can say what is new rather than re-reading the table.
-     */
-    fun intelUpdate(minutes: Int): String {
-        val sky = airspace.state.value
-        val totals = rf.totals()
-        val drive = wardrive.state.value
-        val since = System.currentTimeMillis() - minutes * 60_000L
-        return Watcher.intelUpdate(
-            Watcher.ReportInput(
-                watches = sky.watch,
-                wifi = totals.wifi,
-                ble = totals.ble,
-                cells = sky.cells.size,
-                mesh = sky.mesh.size,
-                sats = sky.sats.size,
-                aircraft = sky.aircraft.size,
-                drones = sky.drones.size,
-                gps = observer.value != null,
-                logging = drive.active,
-                km = drive.km,
-                unit = settingsStore.current.distanceUnit,
-                // Both tables are handed over; the style below decides which is spoken.
-                logged = loggedCounts(),
-            ),
-            minutes,
-            sightings = recentAlerts.filter { it.first >= since }.map { it.second },
-            style = settingsStore.current.watcherReportStyle,
-            responder = settingsStore.current.responderEnabled,
-        )
-    }
 
     fun start() {
         if (running) return
@@ -1035,36 +865,6 @@ class Container(context: Context) {
         // asks on tap. Offline means offline: the cache answers, the network is not touched.
         if (!settingsStore.current.offlineMode) {
             scope.launch { runCatching { issCrew.refreshIfStale() } }
-        }
-
-        // Stamps every watch hit as it appears, so the timed update can report what is new. The
-        // list is trimmed to an hour: nothing older than the longest interval is ever asked for.
-        scope.launch {
-            airspace.state.collect { sky ->
-                val now = System.currentTimeMillis()
-                val known = recentAlerts.mapTo(HashSet()) { it.second.kind to it.second.id }
-                for (w in sky.watch) {
-                    if ((w.kind to w.id) !in known) recentAlerts.add(now to w)
-                }
-                recentAlerts.removeAll { now - it.first > 60 * 60_000L }
-            }
-        }
-
-        // The timed intel update. The gap is read fresh each round, so a change in Setup takes
-        // effect at the end of the current wait rather than needing a restart.
-        scope.launch {
-            while (true) {
-                val minutes = settingsStore.current.intelUpdateMinutes
-                if (minutes <= 0 || !settingsStore.current.voiceEnabled) {
-                    kotlinx.coroutines.delay(20_000L)
-                    continue
-                }
-                kotlinx.coroutines.delay(minutes * 60_000L)
-                // Moved while waiting: that is a new schedule, not this one.
-                if (settingsStore.current.intelUpdateMinutes != minutes) continue
-                if (!settingsStore.current.voiceEnabled) continue
-                voice.speak(intelUpdate(minutes), intel = true)
-            }
         }
 
         // Feed fixes to the observer and, when recording, to the wardrive engine.
@@ -1269,7 +1069,6 @@ class Container(context: Context) {
         esp32.stop()
         sdr.stop()
         peer.stop()
-        voice.stop()
         rf.stopAll()
         location.stop()
         running = false

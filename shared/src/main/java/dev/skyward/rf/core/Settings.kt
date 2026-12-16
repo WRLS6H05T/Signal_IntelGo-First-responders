@@ -88,23 +88,8 @@ data class Settings(
     val distanceUnit: String = "km",
     /** "c" or "f": the weather drop-down's temperature. */
     val tempUnit: String = "c",
-    /** Hands-free Watcher: listen for the wake word and obey the spoken commands. */
-    val voiceEnabled: Boolean = false,
-    /** "female" or "male": which machine voice answers. */
-    val voiceGender: String = "female",
-    /** Speak the replies and the watch alerts out loud. */
-    val voiceAudio: Boolean = true,
-    /**
-     * Minutes between the Watcher's own intel updates: 0 off, otherwise 3, 5, 7, 10 or 30. The
-     * update is the entity table read down, plus whatever has been sighted since the last one.
-     */
-    val intelUpdateMinutes: Int = 0,
-    /**
-     * What the Watcher reads when it reports: "intel" (the live table), "entities" (what the
-     * log has caught) or "both", intel first. The asked-for report and the timed update read
-     * the same setting, so the two never describe different tables.
-     */
-    val watcherReportStyle: String = "both",
+/** Play a tone when a watch-list family is matched: each family has its own pattern. */
+    val alertSounds: Boolean = true,
     /** ESP32 sensor boards: BLE advertisements always, MQTT when a Wi-Fi board publishes. */
     val esp32Enabled: Boolean = false,
     /** GhostESP, ESP32 Marauder, Biscuit and anything else ESP32 plugged into the USB port. */
@@ -149,7 +134,7 @@ data class Settings(
     /**
      * Whose phone is on the other end: "own" for a second device of yours, "friend" for one
      * someone else is holding. Both share radios, the fix and intel; only your own devices also
-     * share drives, record the same road and forward Watcher commands.
+     * share drives and record the same road.
      */
     val peerShareMode: String = "own",
     /** Scan job per board, keyed by the board's id. See ScanPlan: the peer link assigns none. */
@@ -194,8 +179,8 @@ data class Settings(
      */
     val missionKey: String = "",
     /**
-     * Keep the mission alive with a foreground service: GPS fixes, RF logging, BLE peer sync
-     * and the Watcher keep running when the screen goes off or the phone is in a pocket.
+     * Keep the mission alive with a foreground service: GPS fixes, RF logging and BLE peer
+     * sync keep running when the screen goes off or the phone is in a pocket.
      */
     val keepRunning: Boolean = false,
     /** Seal the BLE peer link and the command router with the mission key. */
@@ -274,7 +259,6 @@ class SettingsStore(private val store: FileStore) {
             subGhzEnabled = false,
             sdrEnabled = false,
             peerEnabled = false,
-            voiceEnabled = false,
             quietStartApplied = true,
         )
         store.write(file, quiet)

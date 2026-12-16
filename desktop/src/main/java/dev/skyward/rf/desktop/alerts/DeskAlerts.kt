@@ -23,11 +23,10 @@ data class DeskAlert(
 )
 
 /**
- * The phone's watch alerting, with a banner instead of a voice.
+ * Watch alerting for the desk: a banner, a tone and a ledger.
  *
- * The phone speaks each new hit in the glitched voice and keeps a sightings ledger behind the timed
- * intel update. The desk has no microphone and no speech, so the same two jobs are done on screen: a
- * strip across the top for the hit that just fired, and a ledger in the LOG tab for everything the
+ * The phone plays each family's tone and so does the desk, with the same etiquette. On screen a strip
+ * across the top shows the hit that just fired, and a ledger in the LOG tab keeps everything the
  * session has flagged.
  *
  * The rate limits are the phone's, unchanged, because they are what makes the feature usable: one
@@ -48,8 +47,9 @@ class DeskAlerts(private val clock: () -> Long = System::currentTimeMillis) {
     private val announced = HashMap<String, Long>()
     private var lastAt = 0L
 
-    /** Reads the current watch table and raises at most one alert. */
-    fun scan(hits: List<WatchHit>, now: Long = clock()) {
+    /** Reads the current watch table, raises at most one alert, and returns it when one fired. */
+    fun scan(hits: List<WatchHit>, now: Long = clock()): DeskAlert? {
+        var raised: DeskAlert? = null
         for (hit in hits.sortedByDescending { it.rssi }) {
             // lastAt of 0 is the first alert of a run, not one "just now" at t=0.
             if (lastAt != 0L && now - lastAt < GAP_MS) break
@@ -71,12 +71,14 @@ class DeskAlerts(private val clock: () -> Long = System::currentTimeMillis) {
             )
             alerts = (listOf(alert) + alerts).take(MAX)
             latest = alert
+            raised = alert
         }
         // The ledger ages out even on a quiet minute, so the LOG tab cannot show an hour-old hit as
         // if it were current.
         if (alerts.any { now - it.at > KEEP_MS }) {
             alerts = alerts.filter { now - it.at <= KEEP_MS }
         }
+        return raised
     }
 
     /** The strip hides itself after [BANNER_MS]; this is the operator closing it sooner. */
@@ -111,7 +113,7 @@ class DeskAlerts(private val clock: () -> Long = System::currentTimeMillis) {
 }
 
 /**
- * The desk's half of the Watcher: finding the watched hardware among what the boards have swept.
+ * The desk's watch matcher: finding the watched hardware among what the boards have swept.
  *
  * The matcher is the phone's [DeviceWatch], so a board's sweep and the handset's own scan agree about
  * what a Flock camera looks like. Boards report no company id, so the manufacturer-id half of that

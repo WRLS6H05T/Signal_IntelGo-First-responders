@@ -24,6 +24,7 @@ class MissionPresetTest {
         assertFalse(s.offlineMode)
         assertEquals("MEDIC 1", s.responderTeam)
         assertEquals("test-key", s.missionKey)
+        assertTrue(s.alertSounds)
     }
 
     @Test
@@ -36,7 +37,7 @@ class MissionPresetTest {
         assertTrue(s.usbShareEnabled)
         assertFalse(s.offlineMode)
         assertFalse(s.dropWeakDots)
-        assertFalse(s.voiceEnabled)
+        assertTrue(s.alertSounds)
     }
 
     @Test
@@ -50,7 +51,7 @@ class MissionPresetTest {
         assertFalse(s.aircraftEnabled)
         assertFalse(s.esp32Enabled)
         assertFalse(s.sdrEnabled)
-        assertFalse(s.voiceEnabled)
+        assertFalse(s.alertSounds)
     }
 
     @Test

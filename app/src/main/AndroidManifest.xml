@@ -43,12 +43,9 @@
         android:name="android.permission.BLUETOOTH_CONNECT"
         tools:targetApi="31" />
 
-    <!-- Watcher: the phone's own speech recogniser, once the Setup switch is turned on. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-
-    <!-- Mission service: keeps GPS, RF logging, the BLE peer link and the Watcher alive
-         when the screen goes off. Location and the connected BLE link are the two types it
-         uses, each with its own Android 14 permission. -->
+    <!-- Mission service: keeps GPS, RF logging and the BLE peer link alive when the screen
+         goes off. Location and the connected BLE link are the two types it uses, each with its
+         own Android 14 permission. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
@@ -75,22 +72,6 @@
     <uses-feature
         android:name="android.hardware.usb.host"
         android:required="false" />
-    <uses-feature
-        android:name="android.hardware.microphone"
-        android:required="false" />
-
-    <!--
-        Android 11 hides other apps unless they are declared: without these two queries the
-        speech recogniser and a text-to-speech engine look absent on a phone that has both.
-    -->
-    <queries>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-    </queries>
 
     <application
         android:name=".SkywardApp"

@@ -25,13 +25,13 @@ import kotlin.math.sin
  * their addresses and hide their payloads, and the manufacturer id alone would match every phone
  * in the street.
  */
-enum class WatchKind(val label: String, val detail: String, val spoken: String) {
-    FLOCK("FLOCK", "Flock Safety ALPR camera", "Flock camera"),
-    TASER("TASER", "Axon TASER", "Taser"),
-    AXON("AXON", "Axon body camera", "Axon camera"),
-    POLICE_ROUTER("ROUTER", "police vehicle router", "Police router"),
-    POLICE_RADIO("RADIO", "Motorola MOTOTRBO / APX radio", "Police radio"),
-    TRACKER("TRACKER", "Bluetooth item tracker", "Bluetooth tracker"),
+enum class WatchKind(val label: String, val detail: String) {
+    FLOCK("FLOCK", "Flock Safety ALPR camera"),
+    TASER("TASER", "Axon TASER"),
+    AXON("AXON", "Axon body camera"),
+    POLICE_ROUTER("ROUTER", "police vehicle router"),
+    POLICE_RADIO("RADIO", "Motorola MOTOTRBO / APX radio"),
+    TRACKER("TRACKER", "Bluetooth item tracker"),
 }
 
 /** One matched advertiser, as the radios heard it. */

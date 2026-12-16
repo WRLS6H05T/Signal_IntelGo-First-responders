@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import dev.skyward.rf.Container
-import dev.skyward.rf.core.Watcher
 import dev.skyward.rf.ui.theme.Sky
 
 private fun requiredPermissions(): List<String> {
@@ -94,24 +93,6 @@ fun AppRoot(c: Container) {
     // never sits on top of a control. A tap opens the four choices; picking one folds it again.
     var barOpen by remember { mutableStateOf(false) }
 
-    // Anything the Watcher asks the interface to do arrives here: a tab, or the folded bar
-    // opening and closing. The request is cleared as soon as it is obeyed so it cannot fire twice.
-    LaunchedEffect(Unit) {
-        c.voice.nav.collect { request ->
-            when (request) {
-                is Watcher.Nav.Go -> {
-                    if (request.tab == Watcher.Tab.LOG) c.wardrive.refreshSessions()
-                    tab = request.tab.index
-                    barOpen = false
-                }
-                Watcher.Nav.OpenMenu -> barOpen = true
-                Watcher.Nav.CloseMenu -> barOpen = false
-                null -> Unit
-            }
-            c.voice.nav.value = null
-        }
-    }
-
     val tabs = listOf(
         Triple("Map", Icons.Filled.Place, 0),
         Triple("Drive", Icons.Filled.PlayArrow, 1),
@@ -133,9 +114,6 @@ fun AppRoot(c: Container) {
                 else -> SetupScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
             }
 
-            // The Watcher's status box is not here: it lives under the clock in the map's
-            // top-right corner, where the time already is.
-            //
             // The bar is a pop-out, not a strip carved out of the screen: it floats over what
             // is underneath, built like the map's own cards, and folds back to the one square
             // button. Each choice carries its word beside its icon, and the whole row is the

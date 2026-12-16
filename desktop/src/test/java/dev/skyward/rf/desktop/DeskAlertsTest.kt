@@ -5,6 +5,8 @@ import dev.skyward.rf.core.WatchHit
 import dev.skyward.rf.core.WatchKind
 import dev.skyward.rf.desktop.alerts.DeskAlerts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,6 +66,15 @@ class DeskAlertsTest {
         desk.scan(emptyList(), 4_700_000) // over an hour after the first, under an hour after B
         assertEquals(1, desk.alerts.size)
         assertEquals("B", desk.alerts.first().id)
+    }
+
+    @Test
+    fun `scan returns only the alert that fired`() {
+        val desk = DeskAlerts()
+        assertNotNull(desk.scan(listOf(hit("A"), hit("B")), 1_000_000))
+        // Inside the gap nothing new fires, so no tone is asked for.
+        assertNull(desk.scan(listOf(hit("A"), hit("B")), 1_004_000))
+        assertNotNull(desk.scan(listOf(hit("A"), hit("B")), 1_009_000))
     }
 
     @Test

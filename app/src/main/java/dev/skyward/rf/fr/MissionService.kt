@@ -26,8 +26,8 @@ import kotlinx.coroutines.launch
  * Keeps the mission running with the screen off.
  *
  * A phone in a pocket or on a chest mount is not an app in the foreground: without a service
- * Android freezes the process, and the GPS fixes, the RF logging, the BLE peer sync and the
- * Watcher all stop. This service holds one ongoing notification while the task runs.
+ * Android freezes the process, and the GPS fixes, the RF logging and the BLE peer sync stop.
+ * This service holds one ongoing notification while the task runs.
  *
  * It is started only when the operator asks for it. Location and the connected BLE link are
  * the two things it keeps alive, and both are declared in the manifest with their own
@@ -115,7 +115,7 @@ class MissionService : Service() {
                 "Mission",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "GPS, RF logging, team sync and Watcher while the screen is off"
+                description = "GPS, RF logging and team sync while the screen is off"
                 setShowBadge(false)
             },
         )

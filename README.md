@@ -52,7 +52,7 @@ scale** by how strong the best signal was at each fix.
 - [Clock and weather](#clock-and-weather)
 - [Units](#units)
 - [Clock](#clock)
-- [Watcher](#watcher)
+- [Watch alerts](#watch-alerts)
 - [Watch list](#watch-list)
 - [Two phones, one picture: peer to peer](#two-phones-one-picture-peer-to-peer)
 - [BIRDS-3](#birds-3)
@@ -356,7 +356,7 @@ away, and every switch stays visible after a preset is applied.
 
 | Preset | What it does |
 | --- | --- |
-| **INCIDENT** | Fox hunt and team sync: command router on, peer link on, the Watcher set to a 5-minute intel update |
+| **INCIDENT** | Fox hunt and team sync: command router on, peer link on, alert sounds on |
 | **SAR RECON** | Full 5-colour wardrive: radios and aircraft on, recording started, weak dots kept |
 | **SILENT** | Low-RF and offline: radios, mesh, peer and router off, GPS and cached map only |
 
@@ -440,8 +440,8 @@ after-action review can open it in a spreadsheet without this app.
 
 Agency equipment - Axon body cameras, TASERs, patrol-car routers and radio access points - is
 labelled **BLUE FORCE**. Flock plate readers and Bluetooth trackers are **TARGETS**. The
-responder card counts both, and the Watcher reads them in that order. The classification is a
-label for the operator, not a claim about the owner of a radio.
+responder card counts both. The classification is a label for the operator, not a claim about
+the owner of a radio.
 
 ### Purge
 
@@ -462,7 +462,7 @@ captures and the mission key. Wired copies in `Documents/SignalIntelGo` are not 
   role and hop count, but are not pinned anywhere, because this phone's fix is not theirs.
 - The MeshCore feed reads only node adverts. Positions in `neighbors` messages are relative
   signal reports, not coordinates, so they add hops rather than placement.
-- Recording stops when the app is stopped unless **Keep running** is armed in Setup. The mission service then holds GPS, logging, the peer link and the Watcher while the screen is off, at the cost of an ongoing notification.
+- Recording stops when the app is stopped unless **Keep running** is armed in Setup. The mission service then holds GPS, logging and the peer link while the screen is off, at the cost of an ongoing notification.
 - The responder split (blue force against targets) is a label on a watch hit, not proof of who owns a radio. A hit is still a lead.
 - `api.adsb.lol`, OpenSky and OSM tiles are community services — respect their rate limits.
 
@@ -668,29 +668,17 @@ The map's clock can show seconds or not - Setup -> Clock -> **Seconds**. With se
 hour and minute are drawn larger in the same corner, which is the size that reads from a dash
 mount.
 
-## Watcher
+## Watch alerts
 
-Setup -> **Watcher** turns on the voice. It listens **only between a tap on the status box and the
-end of the command that follows**: nothing holds the microphone on between taps, so there is no
-wake-word loop and no battery cost while driving. The box sits directly under the map's clock in
-the top-right corner and shows the state - *tap to talk*, *listening*, *speaking* - and the last
-phrase heard; the first tap also asks for the microphone if it has not been granted.
-
-Tap, then say *intel report*, *open map*, *drive*, *log*, *setup*, *open menu*, *close menu*,
-*start logging*, *stop logging*, *miles*, *kilometres*, *celsius*, *fahrenheit*, *mute*, *unmute*,
-*sleep*. The name **"Watcher"** can be said first but is not needed; when it is said, the forms a
-recogniser actually returns are accepted - "Watcher", "Wotcher", "Watcha", and the two words
-"watch her".
-
-**"Watcher, intel report"** opens as a call and answers in three parts, in this order: the
-**connected devices** first - how many Flock cameras, Axon cameras, TASERs, patrol-car routers,
-radio access points and trackers matched, and the nearest by name - then the **signal intel**:
-Wi-Fi networks, Bluetooth devices, cell towers, mesh nodes, satellites and aircraft in range and
-whether a GPS fix is held, and finally the **logged entities** the Log tab is counting -
-satellites, aircraft, drones, mesh nodes, cell towers, ESP32 boards, watch hits, Wi-Fi networks
-and Bluetooth devices. It closes on *Watcher out*. Whether recording is armed is not part of it:
-what has been collected is the report, and "logging is off" three words before the sign-off was
-heard as a second goodbye.
+Setup -> **Watch list** -> **Alert sounds** turns the tones on; it is on by default. Each match
+plays a short tone pattern that names its family, so the operator knows what was heard without
+looking at the screen: **FLOCK** three high pips, **AXON** a falling two-tone, **TASER** a low
+buzz, **ROUTER** three pulses, **RADIO** a rising chirp, and **TRACKER** three rising pings. One
+alert sounds at a time, eight seconds apart, and the same device does not sound again for five
+minutes. The desk plays the same tones and shows the same hit in its top banner and LOG ledger.
+The tones are generated on the device: no audio file is stored and nothing is uploaded. There is
+no microphone, speech recognition or text-to-speech, and the app asks for no microphone
+permission.
 
 ### Sub-GHz behind an ESP32
 
@@ -702,8 +690,8 @@ to its sweep cycle - `subghz rx` by default, because the verb differs between fi
 What comes back is parsed off the same transcript: a line needs both a carrier frequency in
 300-928 MHz and a level, so a help text that merely lists the band adds nothing. Each carrier
 is logged as one entity, keyed by frequency and keeping its strongest hearing, then drawn on
-the map where the board was listening, counted in the Log tab as **Sub-GHz hits**, and read out
-last in the Watcher's intel report. Carriers stay out of the WiGLE export: WiGLE wants a MAC,
+the map where the board was listening, and counted in the Log tab as **Sub-GHz hits**. Carriers
+stay out of the WiGLE export: WiGLE wants a MAC,
 an SSID and a channel, and a keyfob has none of the three.
 
 ### RTL-SDR
@@ -722,39 +710,6 @@ stored rather than the raw I/Q. Captures live in `sdr/sdr_v1.json` beside the re
 The dongle is detected, opened and read as an I/Q pipe; programming the tuner (demod init and
 the R820T/R828D PLL) is not implemented, so on real hardware the panel reports that it is waiting
 for I/Q instead of drawing an invented spectrum.
-
-### Timed intel updates
-
-Setup -> **Intel updates** has a switch, the interval - **3, 5, 7, 10 or 30 minutes**, the switch
-off for never - and **WATCHER READS**: **INTEL**, **ENTITIES** or **BOTH**. **INTEL** is the live
-table: the connected devices, the radios' counts and the fix. **ENTITIES** is the entity table:
-what has been caught, per layer - satellites, aircraft, drones, mesh nodes, cell towers, ESP32
-boards, watch matches, Wi-Fi, Bluetooth and sub-GHz hits. **BOTH** reads them in that order, which
-is the default. The same choice decides what the report asked for by voice reads, so the two never
-describe different tables. Each transmission opens as a call - *Watcher to operator,
-intel update* - then reads the chosen tables, the GPS fix and whether a drive is running. It then
-reads the **alert sightings**: how many watch hits appeared since the last update
-and the three strongest of them, by family and signal strength. It closes on *Watcher out*, like
-every other transmission, with the squelch either side and the tone from the same radio. The
-interval is read again at the end of each wait, so moving it in Setup takes effect without a
-restart; on a linked pair the larger screen's phone speaks, so the same report is not read out
-twice.
-
-There are two machine voices, **WOMAN** and **MAN** - the same Watcher, Watch Dogs' ctOS, one
-pitched above the engine's natural voice and one well below it. A phone's text-to-speech engine has
-one voice per locale and a pitch and rate dial, so the machine is carried by the pacing instead:
-commas, semicolons and dashes become full stops, and a long report is read as a list of findings,
-one idea per sentence. That is the honest limit of text-to-speech, not a clone of the performance.
-
-Whichever voice is chosen, the **glitched delivery** stays reserved for the watch list: a Flock
-camera, an Axon body camera, a TASER, a patrol-car router, a radio's access point or a tracker is
-announced in the broken, slowed-down version
-of that voice - once per device per five minutes, so a drive does not become a monologue. Everything uses
-the phone's own recogniser and text-to-speech engine: no audio is written to a file and nothing is
-sent anywhere. She listens while the app is open and the screen is on; a background listener would
-need a microphone foreground service and its permanent notification, which this does not add.
-
-The microphone is requested only when the switch is turned on, not at launch.
 
 ## Watch list
 
@@ -792,16 +747,16 @@ phone assigns the other a sweep or rewrites its settings: the screen-size split 
 the larger screen shows the globe and the smaller one the wardriving view.
 
 **Sharing with** says whose phone is on the other end. **MY OWN DEVICES** shares everything below;
-**A FRIEND** shares the radios, the fix, the board intel and the entity table both ways, and keeps
-forwarded Watcher commands on your own devices. Recorded drives are not on this link at all, in
-either direction - a drive is a file, and files go over the cable.
+**A FRIEND** shares the radios, the fix, the board intel and the entity table both ways. Recorded
+drives are not on this link at all, in either direction - a drive is a file, and files go over the
+cable.
 
 The choice is announced over the link with every message, and the entity table crosses only
 between two devices that made the same one. A phone set to a friend and one set to your own
 devices stay linked and still share the radios and the fix; each PEER card then says the other
 device is on a different setting, instead of the intel quietly stopping.
 
-Five things travel, the same way in both directions:
+Four things travel, the same way in both directions:
 
 | What | Why |
 | --- | --- |
@@ -809,7 +764,6 @@ Five things travel, the same way in both directions:
 | the GPS fix | the other phone's position while this one has none |
 | board intel | an ESP32 on one phone's cable is a radio on both |
 | logged entities | satellites, aircraft, drones, mesh nodes and watch hits, drawn cyan as the peer's catch |
-| Watcher commands | a command said to either phone is obeyed by both |
 
 The **PEER** card names the other phone, its screen role, its Wi-Fi/BLE totals, its GPS and
 cellular state, its board and whether it is recording, and how many entities it has shared. Its

@@ -227,7 +227,7 @@ fun ResponderCard(c: Container, settings: Settings) {
                 Icons.Filled.PlayArrow,
                 Sky.mesh,
                 "Keep running",
-                "GPs, logging, peer sync and Watcher with the screen off",
+                "GPS, logging and peer sync with the screen off",
                 settings.keepRunning,
             ) { on -> c.settingsStore.update { it.copy(keepRunning = on) } }
             ToggleRow(

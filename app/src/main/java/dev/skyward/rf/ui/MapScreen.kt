@@ -1798,20 +1798,14 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier, onOpenDrive: () -> Un
         }
 
         // ---- live clock: top right, and its drop-down is the weather at the pin ----
-        // The Watcher's status box sits under the clock in the same column, so the corner answers
-        // both questions together and nothing floats over the map.
-        Column(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(10.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            if (settings.showLiveTime) {
+        if (settings.showLiveTime) {
+            Column(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
                 LiveClock(c, observer, settings.distanceUnit, settings.tempUnit, settings.clockSeconds)
-            }
-            if (settings.voiceEnabled) {
-                if (settings.showLiveTime) Spacer(Modifier.height(6.dp))
-                WatcherBox(c)
             }
         }
 

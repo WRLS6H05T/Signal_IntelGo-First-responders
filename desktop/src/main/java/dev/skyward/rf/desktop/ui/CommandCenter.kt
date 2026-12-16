@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.skyward.rf.core.LatLon
 import dev.skyward.rf.desktop.alerts.DeskAlert
+import dev.skyward.rf.desktop.alerts.DeskAlertSound
 import dev.skyward.rf.desktop.alerts.DeskAlerts
 import dev.skyward.rf.desktop.alerts.DeskWatch
 import dev.skyward.rf.core.ScanPlan
@@ -174,21 +175,6 @@ fun CommandCenter(
     // watching a globe wants it alive, and a stationary ball is indistinguishable from a frozen
     // app. The choice is written back to the shared settings, so both ends keep the same pace.
     var spin by remember { mutableStateOf(cfg.globeSpin.coerceIn(0, 2)) }
-    var report by remember { mutableStateOf<WatchReport?>(null) }
-
-    // The Watcher's own clock. It reads the same two tables a spoken report would, at the
-    // interval set in Setup; 0 minutes keeps it quiet until somebody asks.
-    LaunchedEffect(cfg.intelUpdateMinutes, cfg.watcherReportStyle) {
-        val minutes = cfg.intelUpdateMinutes
-        if (minutes <= 0) return@LaunchedEffect
-        while (true) {
-            delay(minutes * 60_000L)
-            report = WatchReport(
-                System.currentTimeMillis(),
-                buildReport(sky.state.value, recorder.count, cfg.watcherReportStyle, clockOf(System.currentTimeMillis())),
-            )
-        }
-    }
     // The dots beside each INTEL row: what has been written down. The desk's own session and the
     // phone's drives both count - a sweep that arrived over the cable or the radio link is logged
     // data too, and on a desk with no board of its own it is the only logged data there is.
@@ -222,6 +208,7 @@ fun CommandCenter(
     // Survives tab switches on purpose: an alert raised while the operator was in Setup is
     // still in the ledger when they come back to the log.
     val alerts = remember { DeskAlerts() }
+    val alertSound = remember { DeskAlertSound() }
 
     LaunchedEffect(Unit) {
         host.refresh()
@@ -238,10 +225,11 @@ fun CommandCenter(
         ?: ordered.firstOrNull { it.connected }
         ?: ordered.firstOrNull()
 
-    // Once a second, on the same tick as the clock: matching every swept name against the watcher's
-    // table is cheap, but not once a frame while the globe redraws.
+    // Once a second, on the same tick as the clock: matching every swept name against the watch
+    // list's table is cheap, but not once a frame while the globe redraws.
     LaunchedEffect(now) {
-        alerts.scan(DeskWatch.hits(ordered), now)
+        val raised = alerts.scan(DeskWatch.hits(ordered), now)
+        if (raised != null && cfg.alertSounds) alertSound.play(raised.kind)
     }
 
     // A board's own fix is the observer until somebody types one in Setup: the desk has no GPS
@@ -338,13 +326,6 @@ fun CommandCenter(
                 cfg = cfg,
                 settings = settings,
                 host = host,
-                report = report,
-                onRead = {
-                    report = WatchReport(
-                        System.currentTimeMillis(),
-                        buildReport(sky.state.value, recorder.count, cfg.watcherReportStyle, clockOf(System.currentTimeMillis())),
-                    )
-                },
                 boards = ordered,
                 peer = peerState,
                 onShowDrive = { showDrive(it) },
@@ -1356,8 +1337,6 @@ private fun SetupPane(
     cfg: Settings,
     settings: DeskSettings,
     host: SensorHost,
-    report: WatchReport?,
-    onRead: () -> Unit,
     boards: List<BoardState>,
     peer: DeskPeer.State,
     onShowDrive: (String) -> Unit,
@@ -1545,65 +1524,6 @@ private fun SetupPane(
         Spacer(Modifier.height(20.dp))
         Hairline()
         Spacer(Modifier.height(16.dp))
-        SectionLabel("WATCHER")
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "The desk has no microphone, so the Watcher here is its written half: it reads the live " +
-                "tables and the session log, and a report is exactly what a spoken one would have said.",
-            color = Desk.dim,
-            fontSize = 11.sp,
-        )
-        Spacer(Modifier.height(8.dp))
-        SettingSwitch(
-            label = "Timed intel update",
-            note = if (cfg.intelUpdateMinutes == 0) "off - reads only when asked" else "every ${cfg.intelUpdateMinutes} minutes",
-            on = cfg.intelUpdateMinutes > 0,
-        ) { on ->
-            settings.update { it.copy(intelUpdateMinutes = if (on) 5 else 0) }
-        }
-        if (cfg.intelUpdateMinutes > 0) {
-            val minuteChoices = listOf(3, 5, 7, 10, 30)
-            ChoiceChips(minuteChoices.map { "$it MIN" }, minuteChoices.indexOf(cfg.intelUpdateMinutes).coerceAtLeast(0)) { pick ->
-                settings.update { it.copy(intelUpdateMinutes = minuteChoices[pick]) }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text("WATCHER READS", color = Desk.dim, fontSize = 10.sp, letterSpacing = 1.2.sp, fontFamily = Desk.mono)
-        Spacer(Modifier.height(6.dp))
-        val styles = listOf("intel", "entities", "both")
-        ChoiceChips(listOf("INTEL", "ENTITIES", "BOTH"), styles.indexOf(cfg.watcherReportStyle).coerceAtLeast(0)) { pick ->
-            settings.update { it.copy(watcherReportStyle = styles[pick]) }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Button(
-                onClick = onRead,
-                colors = ButtonDefaults.buttonColors(containerColor = Desk.accent, contentColor = Desk.bg),
-                shape = RoundedCornerShape(6.dp),
-            ) { Text("READ NOW", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                report?.let { "last read ${clockOf(it.at)}" } ?: "nothing read yet",
-                color = Desk.dim,
-                fontSize = 11.sp,
-                fontFamily = Desk.mono,
-            )
-        }
-        report?.let {
-            Spacer(Modifier.height(10.dp))
-            Box(
-                Modifier.fillMaxWidth()
-                    .background(Desk.panelHi, RoundedCornerShape(8.dp))
-                    .border(1.dp, Desk.line, RoundedCornerShape(8.dp))
-                    .padding(12.dp),
-            ) {
-                Text(it.text, color = Desk.text, fontSize = 11.sp, fontFamily = Desk.mono)
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Hairline()
-        Spacer(Modifier.height(16.dp))
         SectionLabel("PEER · THE PHONE")
         Spacer(Modifier.height(8.dp))
         Text(
@@ -1727,11 +1647,8 @@ private fun SetupPane(
             fontSize = 11.sp,
         )
         Spacer(Modifier.height(8.dp))
-        SettingSwitch("Hands-free voice", "the phone listens for the wake word", cfg.voiceEnabled) { on ->
-            settings.update { it.copy(voiceEnabled = on) }
-        }
-        SettingSwitch("Spoken replies", "watch alerts use the glitched voice", cfg.voiceAudio) { on ->
-            settings.update { it.copy(voiceAudio = on) }
+        SettingSwitch("Alert sounds", "a different tone for each watch family", cfg.alertSounds) { on ->
+            settings.update { it.copy(alertSounds = on) }
         }
         SettingSwitch("Offline mode", "element sets and tiles already downloaded", cfg.offlineMode) { on ->
             settings.update { it.copy(offlineMode = on) }
@@ -1761,8 +1678,8 @@ private fun SetupPane(
 /**
  * The hit that just fired, across the top.
  *
- * This is the desk's stand-in for the phone speaking a hit: the same fact, in the same place in the
- * operator's attention, and gone again after [DeskAlerts.BANNER_MS] so a quiet desk looks quiet.
+ * The phone shows the same fact by playing the family's tone; on the desk it takes the same place in
+ * the operator's attention and is gone again after [DeskAlerts.BANNER_MS], so a quiet desk looks quiet.
  */
 @Composable
 private fun AlertStrip(alert: DeskAlert, onDismiss: () -> Unit) {
@@ -1810,7 +1727,7 @@ private fun AlertStrip(alert: DeskAlert, onDismiss: () -> Unit) {
     }
 }
 
-/** Everything this session flagged, newest first: the phone's sightings ledger, on screen. */
+/** Everything this session flagged, newest first. */
 @Composable
 private fun AlertsBlock(alerts: List<DeskAlert>) {
     Column(Modifier.fillMaxWidth()) {

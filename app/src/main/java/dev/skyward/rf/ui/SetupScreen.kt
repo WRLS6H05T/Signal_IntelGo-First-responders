@@ -1,8 +1,5 @@
 package dev.skyward.rf.ui
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,13 +45,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import dev.skyward.rf.Container
 import dev.skyward.rf.core.LOG_RADIUS_KM
 import dev.skyward.rf.core.Settings
 import dev.skyward.rf.core.Units
-import dev.skyward.rf.core.VoiceStyles
-import dev.skyward.rf.core.Watcher
 import dev.skyward.rf.meshcore.WadaTransfer
 import dev.skyward.rf.peer.PeerProtocol
 import dev.skyward.rf.scan.UsbBoards
@@ -68,7 +62,6 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
     val settings by c.settingsStore.state.collectAsState()
     val peer by c.peer.state.collectAsState()
     val sky by c.airspace.state.collectAsState()
-    val voice by c.voice.state.collectAsState()
     val context = LocalContext.current
     val tileStore = remember { TileStore(context, c.http) }
     // The WADAMESH session belongs to the screen, not to a list row: scrolling Setup past the
@@ -76,20 +69,6 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
     // is still using.
     val wada = remember { WadaTransfer() }
     DisposableEffect(Unit) { onDispose { wada.close() } }
-
-    // The microphone is asked for at the moment the switch is turned on, never at launch: an
-    // app that opens a wardriving map should not be asking to record before it has drawn a map.
-    var micNote by remember { mutableStateOf<String?>(null) }
-    val micLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            micNote = null
-            c.settingsStore.update { it.copy(voiceEnabled = true) }
-        } else {
-            micNote = "Microphone permission is needed for voice."
-        }
-    }
 
     // Two panes, each with its own scroll: what the app does, and what is plugged into it.
     // They are written once and placed by the branch at the end, so stacked and side by side
@@ -449,225 +428,6 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                         }
                     }
                     item {
-                        SectionCard(
-                            title = "Watcher",
-                            trailing = when {
-                                !settings.voiceEnabled -> "off"
-                                voice.note.isNotBlank() -> "unavailable"
-                                voice.speaking -> "speaking"
-                                voice.listening -> "listening"
-                                else -> "tap to talk"
-                            },
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Hands-free voice", color = Sky.text, fontSize = 13.sp)
-                                    Text("Say 'Watcher', then a command", color = Sky.textDim, fontSize = 10.sp)
-                                }
-                                Switch(
-                                    checked = settings.voiceEnabled,
-                                    onCheckedChange = { on ->
-                                        if (!on) {
-                                            c.settingsStore.update { it.copy(voiceEnabled = false) }
-                                        } else {
-                                            val granted = ContextCompat.checkSelfPermission(
-                                                context,
-                                                Manifest.permission.RECORD_AUDIO,
-                                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                            if (granted) c.settingsStore.update { it.copy(voiceEnabled = true) }
-                                            else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        }
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text("Machine voice", color = Sky.text, fontSize = 11.sp)
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                for (gender in VoiceStyles.genders) {
-                                    UnitChip(
-                                        label = gender.label,
-                                        selected = VoiceStyles.of(settings.voiceGender).gender == gender,
-                                        onClick = {
-                                            c.settingsStore.update { it.copy(voiceGender = gender.name.lowercase()) }
-                                        },
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "Flat and clipped, one idea per sentence; the pitch is the only difference.",
-                                    color = Sky.textDim,
-                                    fontSize = 10.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (settings.voiceEnabled) {
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = {
-                                            c.voice.speak(
-                                                VoiceStyles.sample(VoiceStyles.of(settings.voiceGender).gender),
-                                            )
-                                        },
-                                        label = {
-                                            Text("hear it", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                        },
-                                        shape = RoundedCornerShape(9.dp),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = Sky.surfaceHigh,
-                                            labelColor = Sky.cyan,
-                                        ),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Spoken replies", color = Sky.text, fontSize = 13.sp)
-                                    Text("Watch alerts use the glitched voice", color = Sky.textDim, fontSize = 10.sp)
-                                }
-                                Switch(
-                                    checked = settings.voiceAudio,
-                                    onCheckedChange = { on -> c.settingsStore.update { it.copy(voiceAudio = on) } },
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "It only listens between a tap on the status box under the map's clock and the " +
-                                    "end of the command that follows - nothing holds the microphone on between " +
-                                    "taps. Tap, then say: 'intel report', 'open map', 'drive', 'log', 'setup', " +
-                                    "'open menu', 'close menu', 'start logging', 'stop logging', 'miles', " +
-                                    "'kilometres', 'celsius', 'fahrenheit', 'mute', 'unmute', 'sleep'. The " +
-                                    "name 'Watcher' may be said first, but it is not needed. The recogniser " +
-                                    "and the speaker are the phone's own - nothing is recorded to a file and " +
-                                    "nothing is sent anywhere.",
-                                color = Sky.textDim,
-                                fontSize = 10.sp,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "A phone's engine has one voice per language and a pitch and rate dial, so the " +
-                                    "machine is made by pacing: commas and dashes become full stops, and the " +
-                                    "gender is the pitch - the woman a little above the engine's natural voice, " +
-                                    "the man well below it. That is the honest limit of text-to-speech, not a " +
-                                    "clone of the Watch Dogs performance.",
-                                color = Sky.textDim,
-                                fontSize = 10.sp,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "The glitched delivery is kept for the watch list in either voice: Axon, " +
-                                    "TASER, Flock and trackers, once per device per five minutes.",
-                                color = Sky.textDim,
-                                fontSize = 10.sp,
-                            )
-                            val note = micNote ?: voice.note
-                            if (note.isNotBlank()) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(note, color = Sky.warn, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                    item {
-                        SectionCard(
-                            title = "Intel updates",
-                            trailing = if (settings.intelUpdateMinutes <= 0) "off"
-                            else "every ${settings.intelUpdateMinutes} min",
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Timed intel update", color = Sky.text, fontSize = 13.sp)
-                                    Text(
-                                        "The Watcher reads its table out on its own",
-                                        color = Sky.textDim,
-                                        fontSize = 10.sp,
-                                    )
-                                }
-                                Switch(
-                                    checked = settings.intelUpdateMinutes > 0,
-                                    onCheckedChange = { on ->
-                                        val keep = settings.intelUpdateMinutes
-                                        c.settingsStore.update {
-                                            it.copy(intelUpdateMinutes = if (on) (if (keep > 0) keep else 5) else 0)
-                                        }
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Text("WATCHER READS", style = SkywardThemeLabel(), color = Sky.textDim)
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ModeChip("INTEL", settings.watcherReportStyle == Watcher.STYLE_INTEL) {
-                                    c.settingsStore.update { it.copy(watcherReportStyle = Watcher.STYLE_INTEL) }
-                                }
-                                ModeChip("ENTITIES", settings.watcherReportStyle == Watcher.STYLE_ENTITIES) {
-                                    c.settingsStore.update { it.copy(watcherReportStyle = Watcher.STYLE_ENTITIES) }
-                                }
-                                ModeChip("BOTH", settings.watcherReportStyle == Watcher.STYLE_BOTH) {
-                                    c.settingsStore.update { it.copy(watcherReportStyle = Watcher.STYLE_BOTH) }
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                when (settings.watcherReportStyle) {
-                                    Watcher.STYLE_INTEL ->
-                                        "The live table only: connected devices, the radios' counts and the " +
-                                            "fix. Nothing from the log."
-                                    Watcher.STYLE_ENTITIES ->
-                                        "The entity table only: what the drive has caught, per layer. No " +
-                                            "live counts."
-                                    else ->
-                                        "The live table, then the entity table: what is overhead now and " +
-                                            "what the drive has caught."
-                                },
-                                color = Sky.textDim,
-                                fontSize = 10.sp,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text("MINUTES BETWEEN UPDATES", style = SkywardThemeLabel(), color = Sky.textDim)
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (choice in intArrayOf(3, 5, 7, 10, 30)) {
-                                    FilterChip(
-                                        selected = settings.intelUpdateMinutes == choice,
-                                        onClick = {
-                                            c.settingsStore.update { it.copy(intelUpdateMinutes = choice) }
-                                        },
-                                        label = {
-                                            Text("$choice", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                                        },
-                                        shape = RoundedCornerShape(9.dp),
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = Sky.surfaceHigh,
-                                            labelColor = Sky.textDim,
-                                            selectedContainerColor = Sky.cyan.copy(alpha = 0.22f),
-                                            selectedLabelColor = Sky.cyan,
-                                        ),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                if (settings.intelUpdateMinutes <= 0) {
-                                    "Off. The Watcher only speaks when it is asked to."
-                                } else {
-                                    "Every ${settings.intelUpdateMinutes} minutes it keys up with 'Watcher " +
-                                        "to operator, intel update', reads " +
-                                        (when (settings.watcherReportStyle) {
-                                            Watcher.STYLE_INTEL -> "the live table"
-                                            Watcher.STYLE_ENTITIES -> "the entity table"
-                                            else -> "the live table then the entity table"
-                                        }) + ", then the watch sightings since the last update, and signs " +
-                                        "off 'Watcher out'. It needs hands-free voice on; on a peer link " +
-                                        "only the larger screen speaks it."
-                                },
-                                color = Sky.textDim,
-                                fontSize = 10.sp,
-                            )
-                        }
-                    }
-                    item {
                         SectionCard(title = "Watch list", trailing = "${sky.watch.size} heard") {
                             Text(
                                 "Passive matches for surveillance hardware: Flock Safety ALPR cameras " +
@@ -686,6 +446,27 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                     "A marker reading 'name + manufacturer id' is the one to trust. Trackers " +
                                     "are the opposite case: the name is the only evidence, because the good " +
                                     "ones randomise their address and encrypt what they advertise.",
+                                color = Sky.textDim,
+                                fontSize = 10.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Alert sounds", color = Sky.text, fontSize = 13.sp)
+                                    Text("A different tone for each watch family", color = Sky.textDim, fontSize = 10.sp)
+                                }
+                                Switch(
+                                    checked = settings.alertSounds,
+                                    onCheckedChange = { on -> c.settingsStore.update { it.copy(alertSounds = on) } },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Tones: FLOCK three high pips, AXON a falling two-tone, TASER a low buzz, " +
+                                    "ROUTER three pulses, RADIO a rising chirp, TRACKER three rising pings. One " +
+                                    "alert sounds at a time, eight seconds apart; the same device repeats at " +
+                                    "most every five minutes. Tones are generated on the phone - no audio file " +
+                                    "and no microphone.",
                                 color = Sky.textDim,
                                 fontSize = 10.sp,
                             )
@@ -1375,7 +1156,7 @@ private fun ShareChip(label: String, value: String, settings: Settings, onChange
     ModeChip(label, settings.peerShareMode == value) { onChange { it.copy(peerShareMode = value) } }
 }
 
-/** One choice out of a short set: the peer audience, or what the Watcher reads out. */
+/** One choice out of a short set, such as the peer audience. */
 @Composable
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     FilterChip(
