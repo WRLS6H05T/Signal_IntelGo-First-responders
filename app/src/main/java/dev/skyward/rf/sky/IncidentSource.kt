@@ -337,17 +337,24 @@ class IncidentSource(
             val failed = reads.filter { it.rows == null }
             if (answered.isEmpty()) {
                 // Every source we tried refused. The calls already on the map stay: a refused
-                // read is not a statement that those calls were cleared.
+                // read is not a statement that those calls were cleared. A road report whose
+                // own end time has passed is gone, though: keeping it forever is how an ended
+                // closure sits on the map all day.
                 nextAttempt = System.currentTimeMillis() + RETRY_MS
+                val kept = keepLive(_incidents.value, System.currentTimeMillis())
+                _incidents.value = kept
                 _status.value = FeedStatus(
                     false,
                     failed.joinToString(" \u00b7 ") { it.note }.ifBlank { "no dispatch feed answered" },
                     System.currentTimeMillis(),
-                    _incidents.value.size,
+                    kept.size,
                 )
                 return
             }
-            val rows = answered.flatMap { it.rows.orEmpty() }
+            val rows = keepLive(
+                answered.flatMap { it.rows.orEmpty() },
+                System.currentTimeMillis(),
+            )
                 .distinctBy { it.source + ":" + it.id }
                 .sortedBy { it.distanceKm }
                 .let { if (it.size > MAX_INCIDENTS) it.subList(0, MAX_INCIDENTS).toList() else it }
@@ -514,6 +521,16 @@ class IncidentSource(
         return newest > 0 && now - newest > STALE_FEED_MS
     }
 
+    /**
+     * Drops road reports whose own end time has already passed.
+     *
+     * TomTom keeps sending a closure as "present" long after the end time it gave for it, and
+     * its own response example shows a closure that ended in April 2021 still marked present.
+     * A row with no end time is kept: the provider publishes no deadline to judge it by.
+     */
+    internal fun keepLive(rows: List<IncidentView>, now: Long): List<IncidentView> =
+        if (rows.isEmpty()) rows else rows.filter { it.clearsAt <= 0L || it.clearsAt > now }
+
     // ---- parsing ----
 
     /**
@@ -621,25 +638,32 @@ class IncidentSource(
      * this cannot read. Both leave the layers empty, and only one of them is a fault.
      */
     internal data class NationalAnswer(
-        /** Every incident in the answer, of any category. */
+        /** Every live incident in the answer that this app can name. */
         val seen: Int,
-        /** The accidents in it: the wrecks. */
+        /** The live accidents in it: the wrecks. */
         val accidents: Int,
-        /** The road conditions in it: jams, closures, works, weather over a carriageway. */
+        /** The live road conditions in it: jams, closures, works, weather over a carriageway. */
         val conditions: Int,
         /** What became a marker: placed, in range and carrying an id. */
         val rows: List<IncidentView>,
         /** False when the answer was not the GeoJSON this reads at all. */
         val shapeOk: Boolean,
+        /** Incidents the provider still sent although their own end time had passed. */
+        val ended: Int = 0,
     ) {
         /** The provider's half of the status line: what it sent, and how much of it was drawn. */
         val tally: String
             get() {
-                if (seen == 0) return "no incidents"
-                val wrecks = if (accidents == 0) "no accidents" else plural(accidents, "accident")
-                val road = if (conditions == 0) "no road reports" else plural(conditions, "road report")
-                val placed = if (rows.size < accidents + conditions) ", ${rows.size} placed" else ""
-                return "$seen live, $wrecks, $road$placed"
+                val base = if (seen == 0) {
+                    if (ended == 0) return "no incidents"
+                    "no live incidents"
+                } else {
+                    val wrecks = if (accidents == 0) "no accidents" else plural(accidents, "accident")
+                    val road = if (conditions == 0) "no road reports" else plural(conditions, "road report")
+                    val placed = if (rows.size < accidents + conditions) ", ${rows.size} placed" else ""
+                    "$seen live, $wrecks, $road$placed"
+                }
+                return if (ended > 0) "$base, $ended ended dropped" else base
             }
     }
 
@@ -652,8 +676,11 @@ class IncidentSource(
      * medical category at all: a key buys a national picture of the road, and the medical half
      * still belongs to the dispatch centres.
      */
-    internal fun parseNational(body: String, observer: LatLon): List<IncidentView> =
-        parseNationalAnswer(body, observer).rows
+    internal fun parseNational(
+        body: String,
+        observer: LatLon,
+        now: Long = System.currentTimeMillis(),
+    ): List<IncidentView> = parseNationalAnswer(body, observer, now).rows
 
     /** Which layer a provider's icon category belongs to, if this app draws that one at all. */
     internal fun nationalKind(iconCategory: Int?): IncidentKind? {
@@ -666,18 +693,30 @@ class IncidentSource(
     }
 
     /** The same read, with the counts the card needs to say what the answer held. */
-    internal fun parseNationalAnswer(body: String, observer: LatLon): NationalAnswer {
+    internal fun parseNationalAnswer(
+        body: String,
+        observer: LatLon,
+        now: Long = System.currentTimeMillis(),
+    ): NationalAnswer {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
             ?: return NationalAnswer(0, 0, 0, emptyList(), shapeOk = false)
         val incidents = root["incidents"] as? JsonArray
             ?: return NationalAnswer(0, 0, 0, emptyList(), shapeOk = false)
         var accidents = 0
         var conditions = 0
+        var ended = 0
         val out = ArrayList<IncidentView>(incidents.size)
         for (element in incidents) {
             val o = element as? JsonObject ?: continue
             val props = o["properties"] as? JsonObject ?: continue
             val kind = nationalKind(props.int("iconCategory")) ?: continue
+            val clearsAt = nationalTime(props.str("endTime").orEmpty())
+            // The provider can keep publishing a closure whose own end time has already passed,
+            // still marked present. It is old road history, not a live report.
+            if (now > 0 && clearsAt > 0 && clearsAt < now) {
+                ended++
+                continue
+            }
             if (kind == IncidentKind.WRECK) accidents++ else conditions++
             val geometry = o["geometry"] as? JsonObject
             val shape = nationalShape(geometry, observer) ?: continue
@@ -715,12 +754,12 @@ class IncidentSource(
                     lengthM = props.int("length") ?: 0,
                     severity = props.int("magnitudeOfDelay") ?: 0,
                     reports = props.int("numberOfReports") ?: 0,
-                    clearsAt = nationalTime(props.str("endTime").orEmpty()),
+                    clearsAt = clearsAt,
                     roads = roads.joinToString(", "),
                 ),
             )
         }
-        return NationalAnswer(incidents.size, accidents, conditions, out, shapeOk = true)
+        return NationalAnswer(accidents + conditions, accidents, conditions, out, shapeOk = true, ended = ended)
     }
 
     /**
