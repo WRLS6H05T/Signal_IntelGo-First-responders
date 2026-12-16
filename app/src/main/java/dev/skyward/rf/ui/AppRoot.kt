@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -90,14 +88,13 @@ fun AppRoot(c: Container) {
     // Folded away, the bar is nothing at all: no strip, no reserved band, just one square
     // button in the bottom-right corner built like the map's own buttons. The screen gets the
     // whole height back and the map's action stack leaves room for the corner, so the button
-    // never sits on top of a control. A tap opens the four choices; picking one folds it again.
+    // never sits on top of a control. A tap opens the two choices; picking one folds it again.
+    // The Drive and Log screens are off the menu while the wardrive side is reworked.
     var barOpen by remember { mutableStateOf(false) }
 
     val tabs = listOf(
         Triple("Map", Icons.Filled.Place, 0),
-        Triple("Drive", Icons.Filled.PlayArrow, 1),
-        Triple("Log", Icons.Filled.List, 2),
-        Triple("Setup", Icons.Filled.Settings, 3),
+        Triple("Setup", Icons.Filled.Settings, 1),
     )
     val current = tabs[tab.coerceIn(0, tabs.lastIndex)]
 
@@ -108,9 +105,7 @@ fun AppRoot(c: Container) {
                 .padding(inner),
         ) {
             when (tab) {
-                0 -> MapScreen(c, Modifier.fillMaxSize(), onOpenDrive = { tab = 1 })
-                1 -> ScanScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
-                2 -> LogScreen(c, Modifier.fillMaxSize(), onShowOnMap = { tab = 0 })
+                0 -> MapScreen(c, Modifier.fillMaxSize())
                 else -> SetupScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
             }
 
@@ -135,7 +130,6 @@ fun AppRoot(c: Container) {
                 ) {
                     tabs.forEach { (label, icon, index) ->
                         BottomTab(label, icon, tab == index) {
-                            if (index == 2) c.wardrive.refreshSessions()
                             tab = index
                             barOpen = false
                         }

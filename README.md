@@ -307,8 +307,9 @@ flashes a board - that is still `esptool` and `firmware/build.sh`.
 - **Nearby Wi-Fi devices** (Android 13+) / **Bluetooth scan** (Android 12+).
 - **All files access** (Android 11+) or **Storage** (Android 10 and older) - only for the cable
   folders: the grant that lets a drive another device put in `Documents/SignalIntelGo` be read
-  back. It is asked for from the Log tab's USB share card (**ALLOW FILE ACCESS**), not at launch,
-  and until it is given the app writes to and reads from its own folder instead.
+  back. It was asked for from the Log tab's USB share card (**ALLOW FILE ACCESS**), not at launch.
+  That card is off the screen while the wardrive side is reworked, and until the grant is given
+  the app writes to and reads from its own folder instead.
 - Location services must be switched on system-wide for Wi-Fi scanning to return anything.
 
 ---
@@ -326,14 +327,11 @@ flashes a board - that is still `esptool` and `firmware/build.sh`.
    `MAPS ↗` hands the current view to your phone's own map app (Google Maps and friends, via a
    `geo:` intent) whenever you want real street detail — the app's own tiles stay for the
    tactical view, so nothing is downloaded twice.
-2. **Drive** — the record button starts a session. Live counters show fixes, distance,
-   peak signal, distinct APs/devices, and the 5-bin histogram. The "Heard now" card carries
-   its own Wi-Fi / BLE toggles next to the live radio counts; signal bars use the same
-   scale as the path.
-3. **Log** — saved drives with distance/peak counts; show one on the map, or export
-   **GeoJSON** (track + per-fix points with `score`/`bin`) and **CSV**. The logged-entity
-   registry exports too.
-4. **Setup** — the top row arranges the screen: **MERGED** (one list, one scroll), **STACKED**
+The menu has only these two entries. **Drive** and **Log** are off the menu while the wardrive
+side is reworked: the logged-entity registry, the saved drives, the USB share card and the
+WiGLE card are off the screen too. Their code stays in the app.
+
+2. **Setup** — the top row arranges the screen: **MERGED** (one list, one scroll), **STACKED**
    or **SIDE BY SIDE**; then satellite groups, ADS-B radius, Meshtastic and MeshCore
    broker/topic, WADAMESH direct transfer (address + session code), basemap (dark or streets,
    both keyless OSM), weak-dot filter, logging radius, permission status.
@@ -645,8 +643,8 @@ map's **⇩** save button is hidden while it is on, since saving tiles is a down
 
 The tab bar is not a bar. Folded away nothing is reserved at all: the screen gets its full
 height and the only thing left is one square button in the bottom-right corner, the same size
-and border as the map's own buttons. Tap it for Map, Drive, Log and Setup; choosing a tab folds
-it away again. The map's action stack and the scrolling screens leave that corner clear, so the
+and border as the map's own buttons. Tap it for Map and Setup; choosing a tab folds it away
+again. The Drive and Log entries are off the menu while the wardrive side is reworked. The map's action stack and the scrolling screens leave that corner clear, so the
 button never lands on top of a control.
 
 ## Clock and weather
@@ -812,9 +810,10 @@ folder.
 
 **Out of the phone.** Every drive is mirrored into
 `Documents/SignalIntelGo/wardrives/session_<id>.json` as it closes, and once when the app starts.
-The Log tab's **USB share** card names every folder in play - `out · …/wardrives` for this phone's
+The Log tab's **USB share** card named every folder in play - `out · …/wardrives` for this phone's
 drives, and one `in · …/incoming` line per folder it reads - with how many drives this phone holds;
-**WRITE FILES NOW** rewrites them. `Documents` is public storage: a computer in **File transfer** mode shows the
+**WRITE FILES NOW** rewrote them. That card is off the screen while the wardrive side is reworked;
+the folders below are still written as a drive closes and read when the app starts. `Documents` is public storage: a computer in **File transfer** mode shows the
 folder, one handset browsing the other over MTP shows it, and
 `adb pull /sdcard/Documents/SignalIntelGo` always works. Until the grant below is given the app
 uses its own `Android/data/dev.skyward.rf.responders/files/SignalIntelGo` instead, which Android 11 hides from
@@ -836,7 +835,8 @@ root, in a whole tree copied in from the other handset (`SignalIntelGo/SignalInt
 folder the copy arrived in (`incoming/<folder>/...`), and in `wardrives` beside the exported ones.
 A tree is read even when it has no `incoming`: a tree copied off another handset can arrive with
 nothing but `wardrives` in it, and a volume mounted read-only cannot be given one at all. Each is
-read when the app starts, and by **TAKE FROM CABLE** on the same card.
+read when the app starts, and by **TAKE FROM CABLE** on the same card (the card is off the screen
+while the wardrive side is reworked).
 
 That button also looks outside those trees, because a pull, a share or a drag-and-drop does not
 always land where the app names: on every volume the phone can see - internal storage, a card, a
