@@ -263,11 +263,54 @@ class IncidentSourceTest {
         assertEquals("Accident", rows.first { it.id == "tt1" }.type)
         assertEquals("Jam", rows.first { it.id == "tt2" }.type)
         assertTrue(rows.first { it.id == "tt1" }.place.contains("I-235 N"))
-        // A line geometry is placed at its first point, and GeoJSON is lon-first.
+        // A line geometry is pinned at its middle, and GeoJSON is lon-first.
         val line = rows.first { it.id == "tt3" }
-        assertEquals(41.60, line.lat, 0.0001)
-        assertEquals(-93.63, line.lon, 0.0001)
+        assertEquals(41.605, line.lat, 0.0001)
+        assertEquals(-93.635, line.lon, 0.0001)
         assertTrue(line.detail.contains("One lane closed"))
+    }
+
+    @Test
+    fun `a long line incident is kept when it reaches the ring, though its first end is outside`() {
+        val body = """
+            {"incidents":[
+              {"type":"Feature",
+               "geometry":{"type":"LineString","coordinates":[[-94.50,41.5868],[-93.62,41.5868]]},
+               "properties":{"id":"long","iconCategory":6,
+                             "events":[{"description":"Jam"}],
+                             "startTime":"2026-12-04T17:01:00Z"}}
+            ]}
+        """.trimIndent()
+
+        val row = source.parseNational(body, LatLon(41.5868, -93.6091)).single()
+
+        // The marker is at the middle of the line, about 37 km from the phone, while the
+        // nearest end is under a kilometre away. The old first-point check dropped it.
+        assertEquals(41.5868, row.lat, 0.0001)
+        assertEquals(-94.06, row.lon, 0.0001)
+        assertTrue("distance is to the nearest part, not the marker", row.distanceKm in 0.5..1.5)
+    }
+
+    @Test
+    fun `an ISO time with an offset is read as the same instant`() {
+        val body = """
+            {"incidents":[
+              {"type":"Feature",
+               "geometry":{"type":"Point","coordinates":[-93.6091,41.5868]},
+               "properties":{"id":"tt1","iconCategory":6,
+                             "events":[{"description":"Jam"}],
+                             "startTime":"2026-12-04T17:01:00+02:00",
+                             "endTime":"2026-12-04T21:30:00+02:00"}}
+            ]}
+        """.trimIndent()
+
+        val row = source.parseNational(body, LatLon(41.5868, -93.6091)).single()
+        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+
+        assertEquals(utc.parse("2026-12-04T15:01:00Z")!!.time, row.at)
+        assertEquals(utc.parse("2026-12-04T19:30:00Z")!!.time, row.clearsAt)
     }
 
     /**

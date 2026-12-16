@@ -22,6 +22,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.text.SimpleDateFormat
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
@@ -677,14 +680,11 @@ class IncidentSource(
             val kind = nationalKind(props.int("iconCategory")) ?: continue
             if (kind == IncidentKind.WRECK) accidents++ else conditions++
             val geometry = o["geometry"] as? JsonObject
-            val cords = geometry?.get("coordinates")?.let { firstPoint(it) }
-            if (cords == null) continue
-            val lat = cords.first
-            val lon = cords.second
-            if (!lat.isFinite() || !lon.isFinite()) continue
-            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
+            val shape = nationalShape(geometry, observer) ?: continue
+            val lat = shape.lat
+            val lon = shape.lon
             val id = props.str("id") ?: continue
-            val km = Geo.distanceM(observer.lat, observer.lon, lat, lon) / 1000.0
+            val km = shape.distanceKm
             if (km > RADIUS_KM) continue
             val events = props["events"] as? JsonArray
             val lines = events?.mapNotNull { e -> (e as? JsonObject)?.str("description") }
@@ -740,28 +740,122 @@ class IncidentSource(
         return " \u00b7 " + short
     }
 
-    /** The first point inside a GeoJSON coordinate tree, as latitude and longitude. */
-    private fun firstPoint(node: JsonElement): Pair<Double, Double>? {
-        val array = node as? JsonArray ?: return null
-        if (array.size >= 2) {
-            val lon = (array[0] as? JsonPrimitive)?.doubleOrNull
-            val lat = (array[1] as? JsonPrimitive)?.doubleOrNull
-            // GeoJSON order: longitude first, the reverse of everything the cards read.
-            if (lon != null && lat != null) return lat to lon
-        }
-        for (child in array) firstPoint(child)?.let { return it }
-        return null
+    /** Where an incident sits on the map, and how far the nearest part of it is from the phone. */
+    private data class NationalShape(val lat: Double, val lon: Double, val distanceKm: Double)
+
+    /**
+     * Reads a TomTom Point or LineString and chooses a faithful point to draw.
+     *
+     * TomTom publishes most road works and closures as a LineString rather than a point. Taking
+     * its first coordinate pinned the incident to one end of the road, sometimes outside the
+     * forty-kilometre ring, and dropped incidents whose line ran through the ring. The marker
+     * goes at the middle of the line by length, and the range check uses the nearest part of the
+     * whole line.
+     */
+    private fun nationalShape(geometry: JsonObject?, observer: LatLon): NationalShape? {
+        val points = geometry?.get("coordinates")
+            ?.let { coordinatePoints(it) }
+            .orEmpty()
+            .filter {
+                it.lat.isFinite() && it.lon.isFinite() &&
+                    it.lat in -90.0..90.0 && it.lon in -180.0..180.0
+            }
+        if (points.isEmpty()) return null
+        val middle = lineMidpoint(points)
+        return NationalShape(
+            lat = middle.lat,
+            lon = middle.lon,
+            distanceKm = pathDistanceKm(observer, points),
+        )
     }
 
-    /** The provider's ISO instant, which carries a `Z`: it is UTC and is read as UTC. */
+    /** Every GeoJSON coordinate pair in a Point or LineString, in GeoJSON lon-first order. */
+    private fun coordinatePoints(node: JsonElement): List<LatLon> {
+        val array = node as? JsonArray ?: return emptyList()
+        if (array.size >= 2 && array[0] is JsonPrimitive && array[1] is JsonPrimitive) {
+            val lon = (array[0] as? JsonPrimitive)?.doubleOrNull ?: return emptyList()
+            val lat = (array[1] as? JsonPrimitive)?.doubleOrNull ?: return emptyList()
+            return listOf(LatLon(lat, lon))
+        }
+        return array.flatMap { coordinatePoints(it) }
+    }
+
+    /** The point half the line's length from either end: the centre of the incident. */
+    private fun lineMidpoint(points: List<LatLon>): LatLon {
+        if (points.size == 1) return points[0]
+        val spans = ArrayList<Double>(points.size - 1)
+        var total = 0.0
+        for (i in 0 until points.size - 1) {
+            val span = Geo.distanceM(points[i].lat, points[i].lon, points[i + 1].lat, points[i + 1].lon)
+            spans.add(span)
+            total += span
+        }
+        if (total <= 0.0) return points[points.size / 2]
+        var remaining = total / 2.0
+        for (i in spans.indices) {
+            val span = spans[i]
+            if (span > 0.0 && remaining <= span) {
+                val t = remaining / span
+                val a = points[i]
+                val b = points[i + 1]
+                return LatLon(
+                    a.lat + (b.lat - a.lat) * t,
+                    a.lon + (b.lon - a.lon) * t,
+                )
+            }
+            remaining -= span
+        }
+        return points.last()
+    }
+
+    /** Distance from the observer to the nearest part of the incident's geometry. */
+    private fun pathDistanceKm(observer: LatLon, points: List<LatLon>): Double {
+        if (points.size == 1) {
+            return Geo.distanceM(observer.lat, observer.lon, points[0].lat, points[0].lon) / 1000.0
+        }
+        var best = Double.MAX_VALUE
+        for (i in 0 until points.size - 1) {
+            val km = segmentDistanceKm(observer, points[i], points[i + 1])
+            if (km < best) best = km
+        }
+        return best
+    }
+
+    /** Distance to one line segment, projected in a local plane and checked on the sphere. */
+    private fun segmentDistanceKm(observer: LatLon, a: LatLon, b: LatLon): Double {
+        val cosLat = cos(Math.toRadians(observer.lat))
+        val ax = (a.lon - observer.lon) * cosLat
+        val ay = a.lat - observer.lat
+        val bx = (b.lon - observer.lon) * cosLat
+        val by = b.lat - observer.lat
+        val dx = bx - ax
+        val dy = by - ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 <= 1e-18) {
+            0.0
+        } else {
+            ((-ax * dx) + (-ay * dy)) / len2
+        }.coerceIn(0.0, 1.0)
+        val lat = a.lat + (b.lat - a.lat) * t
+        val lon = a.lon + (b.lon - a.lon) * t
+        return Geo.distanceM(observer.lat, observer.lon, lat, lon) / 1000.0
+    }
+
+    /**
+     * The provider's ISO instant, in UTC or with an explicit offset.
+     *
+     * TomTom writes `…Z` today, but ISO8601 also allows `+02:00` and fractional seconds. Reading
+     * only the first nineteen characters treated an offset time as UTC and shifted the card's
+     * open and clear times by the offset. An instant with no offset is still read as UTC.
+     */
     private fun nationalTime(raw: String): Long {
         val text = raw.trim()
         if (text.length < 19) return 0L
-        return runCatching {
-            val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
-            format.timeZone = TimeZone.getTimeZone("UTC")
-            format.parse(text.substring(0, 19))?.time
-        }.getOrNull() ?: 0L
+        return runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }
+            .recoverCatching {
+                LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli()
+            }
+            .getOrNull() ?: 0L
     }
 
     /** The row's coordinate: flat decimal fields first, then a GeoJSON `Point`. */
