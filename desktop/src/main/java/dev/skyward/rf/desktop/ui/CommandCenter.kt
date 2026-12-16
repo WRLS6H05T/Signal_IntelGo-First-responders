@@ -1712,7 +1712,7 @@ private fun SetupPane(
             Text(
                 "adb was not found. Install platform-tools or set ANDROID_HOME; a phone's card " +
                     "copied by hand still works by dropping its session files into " +
-                    "~/.signal-intelgo/wardrive.",
+                    "~/.signal-intelgo-responders/wardrive.",
                 color = Desk.dim,
                 fontSize = 10.sp,
             )

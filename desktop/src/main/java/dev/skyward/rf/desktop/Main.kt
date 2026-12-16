@@ -38,7 +38,9 @@ import javax.imageio.ImageIO
 fun main() = application {
     val recorder = remember { SessionRecorder() }
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
-    val home = remember { File(System.getProperty("user.home"), ".signal-intelgo") }
+    // Its own folder: the First Responders desk keeps its settings, drives and USB pulls apart
+    // from the original desk app, so the two can run on one machine without sharing state.
+    val home = remember { File(System.getProperty("user.home"), ".signal-intelgo-responders") }
     val sky = remember { DeskSky(scope, home) }
     val settings = remember { DeskSettings(home) }
     // Drives sent over the link are kept beside the desk's own data, one file per drive.

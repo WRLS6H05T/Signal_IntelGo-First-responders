@@ -927,7 +927,7 @@ file there used to be counted as this phone's own whether it was or not. Deletin
 every mirror, so it does not come back off the cable on the next pass.
 
 **The desk in between.** Setup -> **USB FILE SHARING** finds a handset with `adb` (the SDK's own,
-or whatever is on `PATH`), pulls the two folders above into `~/.signal-intelgo/usb-pull` and
+or whatever is on `PATH`), pulls the two folders above into `~/.signal-intelgo-responders/usb-pull` and
 imports what it finds, re-reading a phone that stays plugged in every fifteen seconds; `PULL NOW`
 forces a pass. It then pushes every drive it holds into each plugged handset's
 `Documents/SignalIntelGo/incoming`, and into the app's own folder as a fallback, skipping a phone

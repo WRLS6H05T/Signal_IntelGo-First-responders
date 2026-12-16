@@ -9,10 +9,11 @@ import java.io.File
 /**
  * The desk's settings, in the phone's own store.
  *
- * It is the same [Settings] type and the same file the handset writes, under the same
- * `~/.signal-intelgo` directory, so a choice made in Setup on either end reads the same on the
- * other. Anything the desk cannot honour is still shown, because a setting that exists only on the
- * phone would make the two ends disagree about what the app is set to.
+ * It is the same [Settings] type and the same file the handset writes, under the First Responders
+ * desk's own `~/.signal-intelgo-responders` directory, so a choice made in Setup on either end of
+ * this edition reads the same on the other and the original desk app keeps its own settings.
+ * Anything the desk cannot honour is still shown, because a setting that exists only on the phone
+ * would make the two ends disagree about what the app is set to.
  */
 class DeskSettings(home: File) {
     private val store = SettingsStore(FileStore(home))
