@@ -177,6 +177,15 @@ class MeshMarkerTest {
     }
 
     @Test
+    fun `a MeshCore node with an unknown role is still labelled MeshCore`() {
+        val out = markers(
+            listOf(node("!core", 51.5, -0.1, score = 50).copy(source = "meshcore")),
+        )
+        assertEquals(1, out.size)
+        assertTrue(out[0].subtitle.startsWith("MeshCore"))
+    }
+
+    @Test
     fun `a live node and a logged one on the same spot count as two`() {
         val out = markers(
             listOf(node("!here", 51.5, -0.1, score = 50)),

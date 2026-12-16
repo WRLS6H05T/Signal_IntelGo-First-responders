@@ -464,6 +464,11 @@ class AirspaceEngine(
             .map { it.copy(logged = logged.contains(Layer.AIRCRAFT, it.hex)) }
     }
 
+    private companion object {
+        /** Movement worth rewriting to the registry: above the precision grid of a map report. */
+        const val MESH_MOVE_KM = 0.025
+    }
+
     private fun updateDronesAndMesh(now: Long) {
         // Offline is a picture of the sky, not of the street: only the GPS constellation reaches
         // the globe, so nothing else is published for the map to draw or count.
@@ -537,9 +542,12 @@ class AirspaceEngine(
             // the place this phone already found it belongs to the same node - so a node the
             // registry holds is placed where the registry has it instead of dropping off the map
             // until it shares a position again.
-            val known = if (n.lat == null || n.lon == null) logged.find(Layer.MESH, n.id) else null
-            val lat = n.lat ?: known?.lat
-            val lon = n.lon ?: known?.lon
+            // Use the live pair only when it is complete; half a live coordinate and half a
+            // logged one would place the node somewhere it has never been.
+            val own = n.lat != null && n.lon != null
+            val known = if (own) null else logged.find(Layer.MESH, n.id)
+            val lat = if (own) n.lat else known?.lat
+            val lon = if (own) n.lon else known?.lon
             n.copy(
                 lat = lat,
                 lon = lon,
@@ -555,20 +563,32 @@ class AirspaceEngine(
         // A node that shares a position becomes an entity the moment it is heard, not only
         // while a drive is recording: the registry is on disk, so the node is still on the map
         // after the feed stops or the app restarts, the way a satellite or a plane already is.
-        // Only ids the registry does not hold are written - putting the whole table back every
-        // two seconds is the republish that made a long session get heavier.
-        val unheard = meshNodes.mapNotNull { n ->
+        // An id already in the registry is written again only when its position moved far
+        // enough to matter or its name changed: putting the whole table back every two seconds
+        // is the republish that made a long session get heavier, while never updating a logged
+        // node left a moving handheld at its first-seen street corner after a restart.
+        var freshMeshNode = false
+        val writes = meshNodes.mapNotNull { n ->
             val lat = n.lat ?: return@mapNotNull null
             val lon = n.lon ?: return@mapNotNull null
-            if (logged.contains(Layer.MESH, n.id)) return@mapNotNull null
-            LoggedRegistry.Sighting(Layer.MESH, n.id, n.name.ifBlank { n.id }, lat, lon)
+            val name = n.name.ifBlank { n.id }
+            val existing = logged.find(Layer.MESH, n.id)
+            if (existing == null) {
+                freshMeshNode = true
+                return@mapNotNull LoggedRegistry.Sighting(Layer.MESH, n.id, name, lat, lon)
+            }
+            val moved = OrbitMath.groundDistanceKm(existing.lat, existing.lon, lat, lon)
+            val renamed = existing.name != name && n.name.isNotBlank()
+            if (moved <= MESH_MOVE_KM && !renamed) return@mapNotNull null
+            LoggedRegistry.Sighting(Layer.MESH, n.id, name, lat, lon)
         }
-        if (unheard.isNotEmpty()) {
-            logged.logBatch(now, unheard)
+        if (writes.isNotEmpty()) {
+            logged.logBatch(now, writes)
             // Written now, not at the next periodic flush: a repeater advertises every few
             // hours, so a session that ends inside the flush window is a node that never comes
-            // back on its own. Only unseen ids reach here, so this is a rare write.
-            logged.save()
+            // back on its own. Only a new id forces the immediate write; a moved node is on the
+            // periodic flush.
+            if (freshMeshNode) logged.save()
         }
 
         // Cell towers: pinned where first heard, refreshed with live signal strength.

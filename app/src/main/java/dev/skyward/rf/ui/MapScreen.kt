@@ -655,10 +655,12 @@ fun buildMarkers(
                 title = n.name.ifBlank { n.id },
                 // MeshCore says what a node is; Meshtastic does not, and the source is all
                 // that can be claimed about it.
-                subtitle = if (n.role == MeshCore.Role.UNKNOWN) {
-                    "Meshtastic · ${n.source.uppercase()}"
-                } else {
-                    "MeshCore · ${n.role.label}"
+                subtitle = when {
+                    n.role != MeshCore.Role.UNKNOWN -> "MeshCore · ${n.role.label}"
+                    // A MeshCore advert with an unknown role is still MeshCore, not a
+                    // Meshtastic node.
+                    n.source == "meshcore" -> "MeshCore · node"
+                    else -> "Meshtastic · ${n.source.uppercase()}"
                 },
                 score = n.score,
                 logged = n.logged,
@@ -1467,7 +1469,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
             val meshMqtt = sky.mesh.count { it.source.equals("mqtt", ignoreCase = true) }
             // MeshCore nodes are counted apart from the Meshtastic feed: a repeater is
             // infrastructure, and its count is the part of the mesh worth watching.
-            val meshCore = sky.mesh.count { it.role != MeshCore.Role.UNKNOWN }
+            val meshCore = sky.mesh.count { it.role != MeshCore.Role.UNKNOWN || it.source == "meshcore" }
             val meshRpt = sky.mesh.count { it.role == MeshCore.Role.REPEATER }
             // Nodes heard but sharing no location: counted here, and never pinned somewhere
             // they are not, so the map's silence about them is explained rather than missing.
@@ -2644,6 +2646,11 @@ private fun TacticalMap(
                 if (isIss(m)) {
                     // A gold halo under the glyph, so the station reads gold logged or not.
                     drawCircle(color = IssGold.copy(alpha = 0.22f * a), radius = iconR * 1.8f, center = p)
+                }
+                if (m.layer == Layer.MESH) {
+                    // A disc under the dish: over a photo basemap or on the ball an unlogged
+                    // node has no ring, and the glyph is a few pixels wide.
+                    drawCircle(color = base.copy(alpha = 0.18f * a), radius = r * 1.75f, center = p)
                 }
                 if (m.layer == Layer.CAMERA) {
                     if (m.landmarkPassed) {

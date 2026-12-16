@@ -26,9 +26,11 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * Mesh nodes (Meshtastic).
  *
- * Meshtastic gateways republish the mesh as plaintext JSON on the public broker
- * (`msh/<region>/2/json/#`), which is how the community map is built. Node position and
- * SNR arrive in that JSON, so the app can plot nodes it can never hear directly.
+ * Meshtastic gateways publish the mesh on the public broker under `msh/<region>/2/`: older
+ * firmware as plaintext JSON (`msh/<region>/2/json/#`), current firmware as binary
+ * `ServiceEnvelope` packets (`.../2/e/#`) and unencrypted `MapReport` packets (`.../2/map/#`).
+ * The feed subscribes to all three, because firmware 2.8 removed the JSON output and a node
+ * that only reports to the map would otherwise never appear.
  *
  * Nodes also show up locally over BLE ("Meshtastic_xxxx" advertisers) - those have no
  * position but do have an RSSI, and are merged in through [upsertBleNode].
@@ -101,6 +103,9 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
             return
         }
         val topic = cfg.meshTopic.trim()
+        // The JSON topic names one root (`msh/US`); the binary map and envelope feeds live under
+        // the same root, so they are subscribed alongside whatever topic was configured.
+        val topics = listOf(topic) + meshBinaryTopics(topic)
         // Only this client is dropped here: the MeshCore feed is a separate connection and a
         // Meshtastic reconnect must not take it down with it.
         runCatching {
@@ -131,7 +136,7 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                  */
                 override fun connectComplete(reconnect: Boolean, serverURI: String?) {
                     if (!reconnect) return
-                    runCatching { c.subscribe(topic, 0) }
+                    runCatching { subscribeFeed(c, topics) }
                         .onSuccess { _mqttStatus.value = liveStatus(broker, topic, "mesh") }
                         .onFailure { e ->
                             _mqttStatus.value = FeedStatus(
@@ -156,7 +161,7 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                     val payload = message?.payload ?: return
                     mqttMessages.incrementAndGet()
                     lastMqttMessageAt.set(System.currentTimeMillis())
-                    runCatching { ingestJson(String(payload)) }
+                    runCatching { ingestMqttPayload(payload) }
                 }
 
                 override fun deliveryComplete(token: IMqttDeliveryToken?) = Unit
@@ -165,7 +170,7 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
             client = c
             // The address is part of the status: "live" on its own does not say which broker
             // this is on, and the topic is only half of what had to be configured to get here.
-            c.subscribe(topic, 0)
+            subscribeFeed(c, topics)
             _mqttStatus.value = liveStatus(broker, topic, "mesh")
         }.onFailure {
             client = null
@@ -296,6 +301,20 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         }
     }
 
+    /**
+     * Subscribes the configured feed, then the binary feeds that share its root. The primary
+     * topic is required; the extra ones are best-effort so a broker with a narrower ACL can
+     * still deliver the JSON feed on its own.
+     */
+    private fun subscribeFeed(c: MqttClient, topics: List<String>) {
+        val first = topics.firstOrNull() ?: return
+        c.subscribe(first, 0)
+        val extra = topics.drop(1)
+        if (extra.isNotEmpty()) {
+            runCatching { c.subscribe(extra.toTypedArray(), IntArray(extra.size)) }
+        }
+    }
+
     /** The broker without its scheme or port: what "live" is actually connected to. */
     private fun hostOf(broker: String): String =
         broker.trim()
@@ -377,28 +396,81 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         publish()
     }
 
+    /** Routes one MQTT payload: JSON from older gateways, protobuf from current ones. */
+    fun ingestMqttPayload(payload: ByteArray) {
+        var i = 0
+        while (i < payload.size && payload[i].toInt().toChar().isWhitespace()) i++
+        val first = if (i < payload.size) payload[i].toInt() and 0xFF else -1
+        if (first < 0 || first == '{'.code || first == '['.code) {
+            ingestJson(String(payload, Charsets.UTF_8))
+        } else {
+            ingestBinary(payload)
+        }
+    }
+
+    /**
+     * Parses one Meshtastic binary `ServiceEnvelope`.
+     *
+     * Position and nodeinfo packets arrive on `.../2/e/#`; map reports arrive on `.../2/map/#`.
+     * Encrypted packets and non-mesh noise on those topics are ignored.
+     */
+    fun ingestBinary(payload: ByteArray, now: Long = System.currentTimeMillis()) {
+        val packet = MeshtasticWire.decodeEnvelope(payload) ?: return
+        val sender = "!" + String.format(java.util.Locale.US, "%08x", packet.from and 0xFFFFFFFFL)
+        when (packet.portnum) {
+            MeshtasticWire.PORT_POSITION -> {
+                val pos = MeshtasticWire.decodePosition(packet.payload) ?: return
+                val lat = pos.lat ?: return
+                val lon = pos.lon ?: return
+                val snr = packet.snr ?: nodes[sender]?.snr ?: 0.0
+                applyPosition(sender, lat, lon, pos.altitudeM, snr, null, now)
+            }
+
+            MeshtasticWire.PORT_NODEINFO -> {
+                val user = MeshtasticWire.decodeUser(packet.payload) ?: return
+                val name = (user.longName ?: user.shortName)?.trim().orEmpty()
+                if (name.isBlank()) return
+                applyName(sender, name, packet.snr, now)
+            }
+
+            MeshtasticWire.PORT_MAP_REPORT -> {
+                val report = MeshtasticWire.decodeMapReport(packet.payload) ?: return
+                val name = (report.longName ?: report.shortName)?.trim().orEmpty()
+                val lat = report.lat
+                val lon = report.lon
+                if (lat != null && lon != null) {
+                    applyPosition(
+                        sender = sender,
+                        lat = lat,
+                        lon = lon,
+                        altitudeM = report.altitudeM,
+                        snr = nodes[sender]?.snr ?: 0.0,
+                        hops = null,
+                        now = now,
+                        name = name.ifBlank { null },
+                    )
+                } else if (name.isNotBlank()) {
+                    applyName(sender, name, null, now)
+                }
+            }
+        }
+    }
+
     /** Parses one Meshtastic JSON packet. Safe to call with anything. */
     fun ingestJson(text: String) {
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         val sender = root.str("sender") ?: root.str("from") ?: return
         val type = root.str("type") ?: ""
-        val payload = root["payload"] as? JsonObject ?: return
+        // Most bridges nest the fields under "payload"; a few publish them at the root.
+        val payload = (root["payload"] as? JsonObject)
+            ?: if (type == "position" || type == "nodeinfo") root else return
         val now = System.currentTimeMillis()
 
         when (type) {
             "nodeinfo" -> {
-                val name = payload.str("longname") ?: payload.str("shortname") ?: sender
-                names[sender] = name
-                val existing = nodes[sender]
-                val battery = batteryOf(payload)
-                nodes[sender] = (existing ?: MeshNode(id = sender, name = name, lat = null, lon = null, lastSeen = now))
-                    .copy(
-                        name = name,
-                        snr = root.num("snr") ?: existing?.snr ?: 0.0,
-                        batteryPct = battery ?: existing?.batteryPct ?: -1,
-                        lastSeen = now,
-                    )
-                publish()
+                val name = payload.str("longname") ?: payload.str("long_name")
+                    ?: payload.str("shortname") ?: payload.str("short_name") ?: sender
+                applyName(sender, name, root.num("snr"), now, batteryOf(payload))
             }
 
             "position" -> {
@@ -409,35 +481,17 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                 // not a place on Earth, and drew it off the edge of the map.
                 val latFixed = payload.num("latitude_i")
                 val lonFixed = payload.num("longitude_i")
-                val lat = if (latFixed != null) latFixed / 1e7 else payload.num("latitude") ?: return
-                val lon = if (lonFixed != null) lonFixed / 1e7 else payload.num("longitude") ?: return
+                // Some newer nodes send 0,0 fixed-point fields beside a valid float pair.
+                val hasFixed = latFixed != null && lonFixed != null && !(latFixed == 0.0 && lonFixed == 0.0)
+                val lat = if (hasFixed) latFixed!! / 1e7 else payload.num("latitude") ?: return
+                val lon = if (hasFixed) lonFixed!! / 1e7 else payload.num("longitude") ?: return
                 // A zero pair means "no position shared", which some gateways send instead of
                 // leaving the field out. It is not a node in the Gulf of Guinea.
                 if (lat == 0.0 && lon == 0.0) return
                 if (!lat.isFinite() || !lon.isFinite()) return
                 if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
                 val snr = root.num("snr") ?: 0.0
-                val existing = nodes[sender]
-                nodes[sender] = MeshNode(
-                    id = sender,
-                    name = names[sender] ?: existing?.name ?: sender,
-                    lat = lat,
-                    lon = lon,
-                    altitudeM = (payload.num("altitude") ?: existing?.altitudeM?.toDouble() ?: 0.0).toInt(),
-                    snr = snr,
-                    hops = (root.num("hops_away") ?: existing?.hops?.toDouble() ?: 0.0).toInt(),
-                    batteryPct = existing?.batteryPct ?: -1,
-                    lastSeen = now,
-                    source = "mqtt",
-                    // Carried over rather than rebuilt: a position packet is not a new node, so
-                    // it must not erase what another packet already learned about this one.
-                    rssi = existing?.rssi,
-                    role = existing?.role ?: MeshCore.Role.UNKNOWN,
-                    pubkey = existing?.pubkey.orEmpty(),
-                    distanceKm = existing?.distanceKm,
-                    score = snrToScore(snr),
-                )
-                publish()
+                applyPosition(sender, lat, lon, payload.num("altitude")?.toInt(), snr, root.num("hops_away")?.toInt(), now)
             }
 
             "telemetry" -> {
@@ -446,6 +500,54 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                 publish()
             }
         }
+    }
+
+    private fun applyName(sender: String, name: String, snr: Double?, now: Long, battery: Int? = null) {
+        names[sender] = name
+        val existing = nodes[sender]
+        nodes[sender] = (existing ?: MeshNode(id = sender, name = name, lat = null, lon = null, lastSeen = now))
+            .copy(
+                name = name,
+                snr = snr ?: existing?.snr ?: 0.0,
+                batteryPct = battery ?: existing?.batteryPct ?: -1,
+                lastSeen = now,
+            )
+        publish()
+    }
+
+    private fun applyPosition(
+        sender: String,
+        lat: Double,
+        lon: Double,
+        altitudeM: Int?,
+        snr: Double,
+        hops: Int?,
+        now: Long,
+        name: String? = null,
+    ) {
+        val existing = nodes[sender]
+        val nodeName = name ?: existing?.name ?: names[sender] ?: sender
+        if (name != null) names[sender] = name
+        nodes[sender] = MeshNode(
+            id = sender,
+            name = nodeName,
+            lat = lat,
+            lon = lon,
+            altitudeM = altitudeM ?: existing?.altitudeM ?: 0,
+            snr = snr,
+            hops = hops ?: existing?.hops ?: 0,
+            batteryPct = existing?.batteryPct ?: -1,
+            lastSeen = now,
+            source = "mqtt",
+            // Carried over rather than rebuilt: a position packet is not a new node, so
+            // it must not erase what another packet already learned about this one.
+            rssi = existing?.rssi,
+            role = existing?.role ?: MeshCore.Role.UNKNOWN,
+            pubkey = existing?.pubkey.orEmpty(),
+            distanceKm = existing?.distanceKm,
+            score = snrToScore(snr),
+        )
+        publish()
     }
 
     /** A Meshtastic device heard directly over BLE: identity + RSSI, no position. */
@@ -525,6 +627,23 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         val p = this[key] as? JsonPrimitive ?: return null
         return p.doubleOrNull ?: p.intOrNull?.toDouble() ?: p.contentOrNull?.trim()?.toDoubleOrNull()
     }
+}
+
+/**
+ * The binary Meshtastic feeds that share a configured JSON topic's root.
+ *
+ * `msh/US/2/json/#` becomes `msh/US/2/map/#` (unencrypted map reports) and `msh/US/2/e/#`
+ * (ServiceEnvelope packets). A topic that is not a `/2/json` feed has no derived feeds.
+ */
+fun meshBinaryTopics(topic: String): List<String> {
+    val t = topic.trim()
+    val marker = "/2/json"
+    val idx = t.indexOf(marker)
+    if (idx <= 0) return emptyList()
+    val after = t.substring(idx + marker.length)
+    if (after.isNotEmpty() && !after.startsWith("/") && !after.startsWith("#")) return emptyList()
+    val root = t.substring(0, idx)
+    return listOf("$root/2/map/#", "$root/2/e/#")
 }
 
 /**
