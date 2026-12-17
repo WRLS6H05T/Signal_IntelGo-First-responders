@@ -269,6 +269,9 @@ class RfScanner(private val context: Context) {
     private var wifiPolling = false
     private var bleScanning = false
 
+    @Volatile
+    private var lastBleResultAt = 0L
+
     // Per-radio enable flags, exposed so the UI can toggle Wi-Fi / BLE off entirely.
     @Volatile
     // Both radios start off, and the state is per run rather than saved: the app opens silent
@@ -306,12 +309,49 @@ class RfScanner(private val context: Context) {
         if (enabled) {
             lastBleError = null
             startBle()
+            ensureBleWatch()
         } else {
+            main.removeCallbacks(bleWatch)
             stopBle()
             bleTable.clear()
             droneFrames.clear()
             lastBleError = null
         }
+    }
+
+    /**
+     * Keeps trying to start the BLE scan while the radio is enabled.
+     *
+     * The Fox Hunt button asks for the permission and turns BLE on at the same time. The first
+     * start then fails because the grant has not landed yet, and nothing tried again. Bluetooth
+     * being switched on after the app is the same story. This watchdog restarts the scan as
+     * soon as the permission and the adapter are ready, and picks it up again if the scan dies.
+     */
+    private val bleWatch = object : Runnable {
+        override fun run() {
+            if (!bleEnabledFlag) return
+            if (bleScanning) {
+                val ad = adapter()
+                val now = System.currentTimeMillis()
+                if (ad == null || !ad.isEnabled) {
+                    bleScanning = false
+                    lastBleError = "Bluetooth is off"
+                } else if (now - lastBleResultAt > 10_000L) {
+                    // No advertisement has arrived for ten seconds: restart the scan so a scan
+                    // that the OS silently stopped comes back without leaving and re-entering.
+                    stopBle()
+                    startBle()
+                }
+            } else {
+                startBle()
+            }
+            main.postDelayed(this, 2_000L)
+        }
+    }
+
+    private fun ensureBleWatch() {
+        main.removeCallbacks(bleWatch)
+        main.postDelayed(bleWatch, 1_000L)
     }
 
     @Volatile
@@ -440,7 +480,9 @@ class RfScanner(private val context: Context) {
         }
 
         override fun onScanFailed(errorCode: Int) {
+            bleScanning = false
             lastBleError = "BLE scan failed (code $errorCode)"
+            if (bleEnabledFlag) ensureBleWatch()
         }
     }
 
@@ -449,7 +491,9 @@ class RfScanner(private val context: Context) {
         if (!hasBlePermission()) return
         val device = result.device ?: return
         val address = runCatching { device.address }.getOrNull() ?: return
+        lastBleError = null
         val now = System.currentTimeMillis()
+        lastBleResultAt = now
         val record = result.scanRecord
         // The two fields a randomised address cannot hide: the maker's company id and the services
         // the device offers. Both ride in every advertisement that carries them.
@@ -523,6 +567,7 @@ class RfScanner(private val context: Context) {
             lastBleError = "BLE scanner unavailable"
             return
         }
+        if (bleEnabledFlag) ensureBleWatch()
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .setReportDelay(0)
@@ -531,17 +576,20 @@ class RfScanner(private val context: Context) {
         runCatching { scanner.startScan(null, settings, bleCallback) }
             .onSuccess {
                 bleScanning = true
+                lastBleResultAt = System.currentTimeMillis()
                 lastBleError = null
             }
-            .onFailure { lastBleError = it.message ?: "BLE start failed" }
+            .onFailure {
+                bleScanning = false
+                lastBleError = it.message ?: "BLE start failed"
+            }
     }
 
     @SuppressLint("MissingPermission")
     fun stopBle() {
-        if (!bleScanning) return
+        bleScanning = false
         val ad = adapter() ?: return
         runCatching { ad.bluetoothLeScanner?.stopScan(bleCallback) }
-        bleScanning = false
     }
 
     // ---------------- lifecycle ----------------

@@ -76,6 +76,14 @@ fun FoxHuntScreen(
         }
     }
 
+    // Opening Fox Hunt is a request to hunt: if the Bluetooth permission is already granted,
+    // start the BLE scan straight away so a BLE device shows up without a second tap.
+    LaunchedEffect(Unit) {
+        if (c.rf.hasBlePermission() && !c.rf.bleEnabled.value) {
+            c.rf.setBleEnabled(true)
+        }
+    }
+
     var band by remember { mutableStateOf("ALL") }
     var query by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf("") }
@@ -327,6 +335,9 @@ fun FoxHuntScreen(
                                     selectedId = o.id
                                     selectedKind = o.kind
                                     selectedName = o.name
+                                    if (o.kind == RfKind.BLE && !c.rf.bleEnabled.value && c.rf.hasBlePermission()) {
+                                        c.rf.setBleEnabled(true)
+                                    }
                                 },
                             )
                         }
