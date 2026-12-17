@@ -16,7 +16,7 @@ class MissionPresetTest {
     @Test
     fun incidentTurnsOnFoxAndTeamSync() {
         val s = MissionPresets.apply(start, MissionPreset.INCIDENT)
-        assertTrue(s.responderEnabled)
+        assertFalse(s.responderEnabled)
         assertTrue(s.commandSyncEnabled)
         assertTrue(s.foxActive)
         assertTrue(s.keepRunning)
@@ -30,7 +30,7 @@ class MissionPresetTest {
     @Test
     fun sarReconTurnsOnTheWardriveSwitches() {
         val s = MissionPresets.apply(start, MissionPreset.SAR_RECON)
-        assertTrue(s.responderEnabled)
+        assertFalse(s.responderEnabled)
         assertTrue(s.keepRunning)
         assertTrue(s.gpsEnabled)
         assertTrue(s.aircraftEnabled)
@@ -43,7 +43,7 @@ class MissionPresetTest {
     @Test
     fun silentTurnsOffTheRadiosAndTheNetwork() {
         val s = MissionPresets.apply(start, MissionPreset.SILENT)
-        assertTrue(s.responderEnabled)
+        assertFalse(s.responderEnabled)
         assertTrue(s.offlineMode)
         assertTrue(s.gpsEnabled)
         assertFalse(s.commandSyncEnabled)
@@ -52,6 +52,17 @@ class MissionPresetTest {
         assertFalse(s.esp32Enabled)
         assertFalse(s.sdrEnabled)
         assertFalse(s.alertSounds)
+    }
+
+    @Test
+    fun presetsLeaveTheSearchAndRescueSwitchAlone() {
+        for (preset in MissionPreset.entries) {
+            assertFalse(preset.name, MissionPresets.apply(start, preset).responderEnabled)
+            assertTrue(
+                preset.name,
+                MissionPresets.apply(start.copy(responderEnabled = true), preset).responderEnabled,
+            )
+        }
     }
 
     @Test

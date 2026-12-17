@@ -112,7 +112,7 @@ fun MissionCard(cfg: Settings, settings: DeskSettings) {
         Button(
             onClick = {
                 settings.update {
-                    it.copy(responderTeam = team, responderEnabled = true)
+                    it.copy(responderTeam = team)
                 }
             },
             colors = ButtonDefaults.buttonColors(containerColor = Desk.accent, contentColor = Desk.bg),
@@ -125,7 +125,6 @@ fun MissionCard(cfg: Settings, settings: DeskSettings) {
                     it.copy(
                         missionKey = MissionCrypto.encodeKey(MissionCrypto.newKey()),
                         encryptLinks = true,
-                        responderEnabled = true,
                     )
                 }
             },

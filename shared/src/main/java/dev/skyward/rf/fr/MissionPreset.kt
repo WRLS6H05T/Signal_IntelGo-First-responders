@@ -23,7 +23,6 @@ object MissionPresets {
      */
     fun apply(current: Settings, preset: MissionPreset): Settings {
         val base = current.copy(
-            responderEnabled = true,
             wigleUploadAllowed = false,
         )
         return when (preset) {

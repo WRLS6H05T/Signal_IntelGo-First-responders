@@ -165,8 +165,8 @@ data class Settings(
      */
     val usbShareEnabled: Boolean = true,
     /**
-     * First-responder edition: one master switch that arms the team tools. Off leaves every
-     * other switch below in the state it was in, so a phone can be handed back.
+     * First-responder edition tools: the Search and rescue mode switch on the card. Off leaves
+     * every other switch below in the state it was in, so a phone can be handed back.
      */
     val responderEnabled: Boolean = false,
     /** The team badge: letters and digits, drawn with [responderColor]. */
@@ -220,6 +220,12 @@ data class Settings(
      * the user's again.
      */
     val quietStartApplied: Boolean = false,
+    /**
+     * Earlier builds forced the team-tools switch on whenever a tag, key or preset was saved,
+     * so a phone could not keep it off. This build puts that switch back to off once and then
+     * leaves it to the operator; the fact that it did is recorded here.
+     */
+    val sarOffApplied: Boolean = false,
 )
 
 /**
@@ -248,21 +254,26 @@ class SettingsStore(private val store: FileStore) {
      */
     private fun quietFirstLoad(): Settings {
         val stored = store.read<Settings>(file) ?: Settings()
-        if (stored.quietStartApplied) return stored
-        val quiet = stored.copy(
-            aircraftEnabled = false,
-            meshMqttEnabled = false,
-            meshCoreEnabled = false,
-            esp32Enabled = false,
-            esp32UsbEnabled = false,
-            esp32MqttEnabled = false,
-            subGhzEnabled = false,
-            sdrEnabled = false,
-            peerEnabled = false,
-            quietStartApplied = true,
-        )
-        store.write(file, quiet)
-        return quiet
+        var next = stored
+        if (!next.quietStartApplied) {
+            next = next.copy(
+                aircraftEnabled = false,
+                meshMqttEnabled = false,
+                meshCoreEnabled = false,
+                esp32Enabled = false,
+                esp32UsbEnabled = false,
+                esp32MqttEnabled = false,
+                subGhzEnabled = false,
+                sdrEnabled = false,
+                peerEnabled = false,
+                quietStartApplied = true,
+            )
+        }
+        if (!next.sarOffApplied) {
+            next = next.copy(responderEnabled = false, sarOffApplied = true)
+        }
+        if (next != stored) store.write(file, next)
+        return next
     }
 
     val state: StateFlow<Settings> = _state

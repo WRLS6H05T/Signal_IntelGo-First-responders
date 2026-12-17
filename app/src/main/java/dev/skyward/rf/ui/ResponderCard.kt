@@ -123,21 +123,21 @@ fun ResponderCard(c: Container, settings: Settings) {
     val targets = BlueForce.count(sky.watch, Allegiance.TARGET)
 
     SectionCard(
-        title = "First responder",
-        trailing = if (settings.responderEnabled) "ARMED" else "off",
+        title = "Search and rescue",
+        trailing = if (settings.responderEnabled) "ON" else "off",
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Filled.Security,
-                    contentDescription = "Responder mode",
+                    contentDescription = "Search and rescue mode",
                     tint = colour,
                     modifier = Modifier.size(28.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (settings.responderTeam.isBlank()) "RESPONDER MODE" else settings.responderTeam,
+                        if (settings.responderTeam.isBlank()) "SEARCH AND RESCUE" else settings.responderTeam,
                         color = colour,
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
@@ -438,7 +438,7 @@ fun ResponderCard(c: Container, settings: Settings) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SmallAction("SAVE TAG", colour) {
                         c.settingsStore.update {
-                            it.copy(responderTeam = tag, responderEnabled = true)
+                            it.copy(responderTeam = tag)
                         }
                     }
                     SmallAction("CLEAR TAG", Sky.textDim) {
@@ -618,7 +618,6 @@ fun ResponderCard(c: Container, settings: Settings) {
                                     missionKey = MissionCrypto.encodeKey(payload.key),
                                     responderTeam = payload.team.ifBlank { it.responderTeam },
                                     encryptLinks = true,
-                                    responderEnabled = true,
                                 )
                             }
                         }
