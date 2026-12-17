@@ -33,7 +33,7 @@ class MissionPresetTest {
         assertFalse(s.responderEnabled)
         assertTrue(s.keepRunning)
         assertTrue(s.gpsEnabled)
-        assertTrue(s.aircraftEnabled)
+        assertFalse(s.aircraftEnabled)
         assertTrue(s.usbShareEnabled)
         assertFalse(s.offlineMode)
         assertFalse(s.dropWeakDots)

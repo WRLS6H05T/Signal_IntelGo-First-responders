@@ -34,7 +34,6 @@ import dev.skyward.rf.scan.RfScanner
 import dev.skyward.rf.scan.UsbBoards
 import dev.skyward.rf.sdr.SdrLibrary
 import dev.skyward.rf.sdr.SdrStream
-import dev.skyward.rf.sky.AircraftSource
 import dev.skyward.rf.sky.AirspaceEngine
 import dev.skyward.rf.sky.CameraSource
 import dev.skyward.rf.sky.KiwiSource
@@ -178,7 +177,6 @@ class Container(context: Context) {
         store = FileStore(File(rootData, "tle").apply { mkdirs() }),
         http = http,
     )
-    val aircraft = AircraftSource(http)
 
     /** Mapped Flock ALPR and CCTV cameras: positions from OpenStreetMap, keyless. */
     val cameras = CameraSource(http)
@@ -525,15 +523,14 @@ class Container(context: Context) {
      *
      * The feed-backed layers open switched on, except mesh. They were off at the quiet start, and
      * a layer off by default with its feed not yet asked for reads, from the map, exactly like a
-     * layer with nothing in it: satellites, aircraft, cameras and receivers were all reported
-     * missing while every one of those feeds worked. Mesh is the exception because it opens a
+     * layer with nothing in it: satellites, cameras and receivers were all reported missing
+     * while every one of those feeds worked. Mesh is the exception because it opens a
      * connection to somebody else's broker, so it follows the Setup switches; each INTEL switch
      * still turns its layer off.
      */
     val mapLayers = MutableStateFlow<Set<Layer>>(
         buildSet {
             add(Layer.SATELLITE)
-            add(Layer.AIRCRAFT)
             add(Layer.CAMERA)
             add(Layer.KIWI)
             // A crash and a medical call are the two things on this map that are happening now
@@ -591,7 +588,6 @@ class Container(context: Context) {
         scope = scope,
         settings = settingsStore,
         sat = sat,
-        aircraftSource = aircraft,
         cameraSource = cameras,
         kiwiSource = kiwi,
         incidentSource = incidents,
@@ -603,8 +599,7 @@ class Container(context: Context) {
         observer = observer,
         loggingActive = { wardrive.state.value.active },
         // The engine reads the same set the map's INTEL switches write, so a feed nobody is
-        // showing is not polled and an aircraft layer switched on is polled without touching
-        // the Setup switch.
+        // showing is not polled.
         layers = mapLayers,
     )
 

@@ -277,7 +277,6 @@ fun CommandCenter(
                 onLayer = { key, on ->
                     layers = when (key) {
                         "sat" -> layers.copy(sats = on)
-                        "air" -> layers.copy(aircraft = on)
                         "boards" -> layers.copy(boards = on)
                         "wifi" -> layers.copy(wifi = on)
                         "ble" -> layers.copy(ble = on)
@@ -289,7 +288,6 @@ fun CommandCenter(
                     // not keep spending the community feed's allowance, and the mesh brokers and
                     // the BLE scanner should not be left running behind a hidden layer either.
                     if (key == "sat") sky.setLayer("sat", on)
-                    if (key == "air") sky.setLayer("air", on)
                     if (key == "mesh") sky.setLayer("mesh", on)
                     if (key == "uav") sky.setLayer("uav", on)
                 },
@@ -482,7 +480,6 @@ private fun MapPane(
                 onLayer = onLayer,
                 counts = mapOf(
                     "SAT" to skyState.sats.size,
-                    "AIR" to skyState.aircraft.size,
                     "UAV" to skyState.drones.size,
                     "MESH" to skyState.mesh.size,
                     "ESP" to boards.count { it.connected },
@@ -492,7 +489,6 @@ private fun MapPane(
                 logged = logged,
                 notes = mapOf(
                     "sat" to skyState.satNote,
-                    "air" to skyState.airNote,
                     "mesh" to skyState.meshNote,
                     "uav" to skyState.droneNote,
                 ),
@@ -517,7 +513,6 @@ private fun MapPane(
                     // compass box stops being the implicit receiver, so the width is computed above.
                     modifier = Modifier.fillMaxSize(),
                     sats = skyState.sats,
-                    aircraft = skyState.aircraft,
                     mesh = skyState.mesh,
                     drones = skyState.drones,
                     boards = boards.filter { it.connected },
@@ -1350,7 +1345,7 @@ private fun SetupPane(
         SectionLabel("OBSERVER")
         Spacer(Modifier.height(8.dp))
         Text(
-            "The globe and the aircraft ring are centred on an observer. A board with a GPS module is the observer when it has a fix; otherwise set one here - the desk has no receiver of its own.",
+            "The globe is centred on an observer. A board with a GPS module is the observer when it has a fix; otherwise set one here - the desk has no receiver of its own.",
             color = Desk.dim,
             fontSize = 11.sp,
         )
@@ -1430,10 +1425,9 @@ private fun SetupPane(
         SectionLabel("FEEDS")
         Spacer(Modifier.height(8.dp))
         Text("CelesTrak · ${skyState.satNote}", color = Desk.text, fontSize = 11.sp, fontFamily = Desk.mono)
-        Text("api.adsb.lol · ${skyState.airNote} (30 mi ring)", color = Desk.text, fontSize = 11.sp, fontFamily = Desk.mono)
         Text("Meshtastic + MeshCore · ${skyState.meshNote} · ${skyState.mesh.size} nodes", color = Desk.text, fontSize = 11.sp, fontFamily = Desk.mono)
         Text("BLE Remote ID · ${skyState.droneNote} · ${skyState.drones.size} broadcasting", color = Desk.text, fontSize = 11.sp, fontFamily = Desk.mono)
-        Text("${skyState.sats.size} satellites propagated · ${skyState.aircraft.size} aircraft in the ring", color = Desk.dim, fontSize = 11.sp, fontFamily = Desk.mono)
+        Text("${skyState.sats.size} satellites propagated", color = Desk.dim, fontSize = 11.sp, fontFamily = Desk.mono)
         Text(
             "Mesh and Remote ID are switched on from the INTEL panel on the map, so a feed only " +
                 "runs while its layer is being looked at.",

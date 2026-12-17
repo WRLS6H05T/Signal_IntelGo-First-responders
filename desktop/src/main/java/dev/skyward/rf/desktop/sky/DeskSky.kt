@@ -1,6 +1,5 @@
 package dev.skyward.rf.desktop.sky
 
-import dev.skyward.rf.core.AircraftView
 import dev.skyward.rf.core.DroneView
 import dev.skyward.rf.core.FileStore
 import dev.skyward.rf.core.LatLon
@@ -8,7 +7,6 @@ import dev.skyward.rf.core.MeshNode
 import dev.skyward.rf.core.SatView
 import dev.skyward.rf.core.Settings
 import dev.skyward.rf.desktop.drones.RidFeed
-import dev.skyward.rf.sky.AircraftSource
 import dev.skyward.rf.sky.MeshSource
 import dev.skyward.rf.net.IssCrew
 import dev.skyward.rf.sky.SatTracker
@@ -28,15 +26,14 @@ import java.util.concurrent.TimeUnit
  * What is around and above the desk.
  *
  * The phone sees this through its own radios and its own network; the desk sees it through the
- * same community feeds the app uses - CelesTrak element sets propagated locally with SGP4,
- * api.adsb.lol's keyless point query, the Meshtastic and MeshCore MQTT brokers, and BLE Remote ID
- * - so the map here is the same sky and the same mesh as the one on the handset, from the same
- * observer, not a decoration beside the console.
+ * same community feeds the app uses - CelesTrak element sets propagated locally with SGP4, the
+ * Meshtastic and MeshCore MQTT brokers, and BLE Remote ID - so the map here is the same sky and
+ * the same mesh as the one on the handset, from the same observer, not a decoration beside the
+ * console.
  *
- * Propagation ticks every few seconds because it is local arithmetic; the aircraft feed is asked
- * once a minute because it is somebody else's server and the ring is only 30 miles wide. The mesh
- * brokers stream on their own and are only copied out for drawing; Remote ID arrives from the
- * helper process and expires in seconds.
+ * Propagation ticks every few seconds because it is local arithmetic. The mesh brokers stream
+ * on their own and are only copied out for drawing; Remote ID arrives from the helper process
+ * and expires in seconds.
  */
 class DeskSky(
     private val scope: CoroutineScope,
@@ -46,16 +43,13 @@ class DeskSky(
     data class State(
         val observer: LatLon? = null,
         val sats: List<SatView> = emptyList(),
-        val aircraft: List<AircraftView> = emptyList(),
         val mesh: List<MeshNode> = emptyList(),
         val drones: List<DroneView> = emptyList(),
         val satNote: String = "loading element sets…",
-        val airNote: String = "no observer yet",
         val meshNote: String = "feed off",
         val droneNote: String = "scanner off",
         val groups: Set<String> = emptySet(),
         val satsLive: Boolean = true,
-        val airLive: Boolean = true,
         val meshLive: Boolean = false,
         val droneLive: Boolean = false,
         /** Who is aboard the station, from the same roster feed the phone reads. */
@@ -69,7 +63,6 @@ class DeskSky(
         .build()
     private val tracker = SatTracker(store, http)
     private val issCrew = IssCrew(http, store)
-    private val aircraft = AircraftSource(http)
 
     /**
      * The mesh feed is the app's own source, moved into `:shared`, reading the same public brokers
@@ -102,14 +95,13 @@ class DeskSky(
 
     fun setObserver(where: LatLon?) {
         observer = where
-        _state.update { it.copy(observer = where, airNote = if (where == null) "no observer yet" else "asking…") }
+        _state.update { it.copy(observer = where) }
     }
 
     fun setLayer(layer: String, on: Boolean) {
         _state.update {
             when (layer) {
                 "sat" -> it.copy(satsLive = on)
-                "air" -> it.copy(airLive = on)
                 "mesh" -> it.copy(meshLive = on)
                 "uav" -> it.copy(droneLive = on)
                 else -> it
@@ -147,26 +139,10 @@ class DeskSky(
                 delay(if (positions.size > 5_000) 8_000 else 4_000)
             }
         }
-        // The aircraft feed is a shared community service: one request a minute is plenty for a
-        // 30 mile ring, and it is the reason this loop is not on the same tick as the satellites.
+        // A crew change is a launch, so the roster is asked once a minute: cached on disk for a
+        // day, and never turned into a claim when it has not answered.
         scope.launch(Dispatchers.IO) {
             while (isActive) {
-                val where = observer
-                if (where != null) {
-                    val result = runCatching { aircraft.fetch(where) }.getOrNull()
-                    _state.update {
-                        if (result == null) {
-                            it.copy(airNote = "network error")
-                        } else {
-                            it.copy(
-                                aircraft = result.aircraft,
-                                airNote = if (result.aircraft.isEmpty()) "nothing in the ring" else "${result.aircraft.size} in the ring",
-                            )
-                        }
-                    }
-                }
-                // A crew change is a launch, so the roster is asked on the aircraft's slow tick:
-                // cached on disk for a day, and never turned into a claim when it has not answered.
                 runCatching { issCrew.refreshIfStale() }
                 _state.update { it.copy(crew = issCrew.state.value) }
                 delay(60_000)

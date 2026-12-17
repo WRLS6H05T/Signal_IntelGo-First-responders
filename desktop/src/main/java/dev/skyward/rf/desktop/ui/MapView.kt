@@ -53,7 +53,6 @@ import dev.skyward.rf.core.SignalScale
 import dev.skyward.rf.core.WifiSecurity
 import dev.skyward.rf.wardrive.WardrivePoint
 import androidx.compose.ui.unit.sp
-import dev.skyward.rf.core.AircraftView
 import dev.skyward.rf.core.DroneView
 import dev.skyward.rf.core.Geo
 import dev.skyward.rf.core.MeshNode
@@ -73,7 +72,6 @@ import kotlin.math.sqrt
 /** Which layers are drawn. The INTEL rows switch them, exactly as the app's table does. */
 data class GlobeLayers(
     val sats: Boolean = true,
-    val aircraft: Boolean = true,
     val boards: Boolean = true,
     val wifi: Boolean = true,
     val ble: Boolean = true,
@@ -174,7 +172,6 @@ private fun fitZoom(spanDeg: Double, minSide: Float): Double {
 fun MapView(
     modifier: Modifier,
     sats: List<SatView>,
-    aircraft: List<AircraftView>,
     mesh: List<MeshNode>,
     drones: List<DroneView>,
     boards: List<BoardState>,
@@ -348,7 +345,6 @@ fun MapView(
                 camLon = camLon,
                 zoom = zoom,
                 sats = if (layers.sats) sats else emptyList(),
-                aircraft = if (layers.aircraft) aircraft else emptyList(),
                 mesh = if (layers.mesh) mesh else emptyList(),
                 drones = if (layers.drones) drones else emptyList(),
                 boards = boards,
@@ -449,7 +445,6 @@ private fun DrawScope.drawMap(
     camLon: Double,
     zoom: Double,
     sats: List<SatView>,
-    aircraft: List<AircraftView>,
     mesh: List<MeshNode>,
     drones: List<DroneView>,
     boards: List<BoardState>,
@@ -696,25 +691,6 @@ private fun DrawScope.drawMap(
             close()
         }
         drawPath(tri, Desk.warn)
-    }
-
-    // ---- aircraft ----
-    aircraft.forEach { plane ->
-        val lift = (ln(1.0 + ((plane.altFt ?: 0) * 0.3048) / 500.0) * 0.022).coerceIn(0.0, 0.30)
-        if (!place(plane.lat, plane.lon, lift)) return@forEach
-        val at = Offset(pt[0], pt[1])
-        if (t > 0.5f && place(plane.lat, plane.lon, 0.0)) {
-            drawLine(Desk.text.copy(alpha = 0.18f), Offset(pt[0], pt[1]), at, 1f)
-        }
-        drawCircle(Desk.text, radius = 1.8.dp.toPx(), center = at)
-        // Track is degrees clockwise from north, and screen y grows downward.
-        val heading = Math.toRadians(plane.trackDeg)
-        drawLine(
-            Desk.text.copy(alpha = 0.8f),
-            at,
-            Offset(at.x + (sin(heading) * 6).toFloat(), at.y - (cos(heading) * 6).toFloat()),
-            strokeWidth = 1.2.dp.toPx(),
-        )
     }
 
     // ---- satellites, lifted by their altitude on the ball and flat on the map ----

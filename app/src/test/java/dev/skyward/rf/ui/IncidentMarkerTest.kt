@@ -54,7 +54,6 @@ class IncidentMarkerTest {
     ): List<MapMarker> = buildMarkers(
         sky = AirspaceEngine.SkyState(incidents = incidents),
         showSats = false,
-        showAir = false,
         showDrones = false,
         showMesh = false,
         showCells = false,

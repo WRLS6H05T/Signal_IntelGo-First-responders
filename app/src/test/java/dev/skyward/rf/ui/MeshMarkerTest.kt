@@ -28,7 +28,6 @@ class MeshMarkerTest {
     ): List<MapMarker> = buildMarkers(
         sky = AirspaceEngine.SkyState(mesh = nodes, observer = observer),
         showSats = false,
-        showAir = false,
         showDrones = false,
         showMesh = true,
         showCells = false,

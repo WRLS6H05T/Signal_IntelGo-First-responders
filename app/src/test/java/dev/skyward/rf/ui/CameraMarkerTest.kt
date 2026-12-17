@@ -46,7 +46,6 @@ class CameraMarkerTest {
     ): List<MapMarker> = buildMarkers(
         sky = AirspaceEngine.SkyState(cameras = cameras),
         showSats = false,
-        showAir = false,
         showDrones = false,
         showMesh = false,
         showCells = false,

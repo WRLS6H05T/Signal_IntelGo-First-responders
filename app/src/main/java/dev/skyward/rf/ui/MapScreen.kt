@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.skyward.rf.Container
-import dev.skyward.rf.core.AircraftView
 import dev.skyward.rf.core.CameraKind
 import dev.skyward.rf.core.CameraView
 import dev.skyward.rf.core.CellView
@@ -463,7 +462,6 @@ internal fun drawStride(count: Int, budget: Int): Int =
 fun buildMarkers(
     sky: AirspaceEngine.SkyState,
     showSats: Boolean,
-    showAir: Boolean,
     showDrones: Boolean,
     showMesh: Boolean,
     showCells: Boolean,
@@ -484,8 +482,6 @@ fun buildMarkers(
     minScore: Int,
     /** Mapped camera landmarks the phone has driven or walked past. */
     passedLandmarks: Set<String> = emptySet(),
-    /** A worldwide feed is tens of thousands of points; the map plots the nearest slice. */
-    maxAircraft: Int = 900,
     /**
      * The other crowded layer. With the Starlink shell on, the catalogue runs to thousands of
      * objects and the globe has to draw them all in one frame; the strongest slice is enough
@@ -503,7 +499,7 @@ fun buildMarkers(
     /** Crew aboard the station, from the roster feed; null until it answers. */
     issCrew: IssCrew.Crew? = null,
 ): List<MapMarker> {
-    val out = ArrayList<MapMarker>(sky.sats.size + sky.aircraft.size + sky.drones.size + sky.mesh.size)
+    val out = ArrayList<MapMarker>(sky.sats.size + sky.drones.size + sky.mesh.size)
     // Satellites are the one layer the score must not filter. Their score is elevation above
     // the observer, so keeping only the strong ones kept only the ones overhead, and the globe
     // showed a knot of icons at the GPS pin instead of a sky. Truncating from the top of the
@@ -520,6 +516,23 @@ fun buildMarkers(
     // cyan and labelled as theirs: it is not this phone's catch.
     for (e in peerEntities) {
         val layer = runCatching { Layer.valueOf(e.layer) }.getOrNull() ?: continue
+        // Draw only when the layer is on: a friend's mesh node must not appear on a map
+        // whose mesh layer is off.
+        val shown = when (layer) {
+            Layer.SATELLITE -> showSats
+            Layer.AIRCRAFT -> false
+            Layer.DRONE -> showDrones
+            Layer.MESH -> showMesh
+            Layer.CELL -> showCells
+            Layer.ESP32 -> showEsp32
+            Layer.WATCH -> showWatch
+            Layer.CAMERA -> showCameras
+            Layer.KIWI -> showKiwi
+            Layer.WRECK -> showWrecks
+            Layer.MEDIC -> showMedic
+            Layer.TRAFFIC -> showTraffic
+        }
+        if (!shown) continue
         out.add(
             MapMarker(
                 key = "PEER:" + e.key,
@@ -568,36 +581,6 @@ fun buildMarkers(
                     "Range" to Units.distance(s.rangeKm, distanceUnit, 0),
                     "Altitude" to Units.distance(s.altKm, distanceUnit, 0),
                     "Predicted" to "${s.score}% link",
-                ),
-            ),
-        )
-    }
-    // The engine keeps only what is inside 30 miles, so this is the whole picture rather
-    // than a slice of it: nothing further out is plotted, counted or logged.
-    if (showAir) sky.aircraft.take(maxAircraft).forEach { a: AircraftView ->
-        if (a.score < minScore) return@forEach
-        out.add(
-            MapMarker(
-                key = "AIR:${a.hex}",
-                layer = Layer.AIRCRAFT,
-                lat = a.lat,
-                lon = a.lon,
-                title = a.callSign.ifBlank { a.reg.ifBlank { a.hex.uppercase() } },
-                subtitle = listOf(a.type, a.reg).filter { it.isNotBlank() }.joinToString(" · "),
-                score = a.score,
-                logged = a.logged,
-                // A feed that publishes a blank track sends NaN, and a NaN angle poisons the
-                // whole draw transform for that frame: the pin and everything drawn after it
-                // go missing, which is what a layer that "glitches" looks like.
-                headingDeg = a.trackDeg.toFloat().takeIf { it.isFinite() },
-                altM = a.altFt?.let { it * 0.3048 }?.takeIf { d -> d.isFinite() },
-                lines = listOf(
-                    "Altitude" to (a.altFt?.let { "$it ft" } ?: "—"),
-                    "Ground speed" to String.format("%.0f kt", a.groundSpeedKt),
-                    "Vertical" to String.format("%+d fpm", a.verticalRateFpm),
-                    "Distance" to Units.distance(a.distanceKm, distanceUnit, 1),
-                    "Squawk" to a.squawk.ifBlank { "—" },
-                    "ICAO" to a.hex.uppercase(),
                 ),
             ),
         )
@@ -1010,7 +993,6 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
     // never drew. PATH and SIG stay on below: they are the drive and the dots.
     val layers by c.mapLayers.collectAsState()
     val showSats = Layer.SATELLITE in layers
-    val showAir = Layer.AIRCRAFT in layers
     val showDrones = Layer.DRONE in layers
     val showMesh = Layer.MESH in layers
     val showCells = Layer.CELL in layers
@@ -1072,7 +1054,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
     // data, so only the finished list crosses back.
     val markers by produceState(
         initialValue = emptyList<MapMarker>(),
-        sky, showSats, showAir, showDrones, showMesh, showCells, showEsp32, showWatch,
+        sky, showSats, showDrones, showMesh, showCells, showEsp32, showWatch,
         showCameras, showKiwi, showWrecks, showMedic, showTraffic,
         settings.dropWeakDots, settings.distanceUnit,
         passedLandmarks,
@@ -1083,9 +1065,6 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
             buildMarkers(
                 sky = sky,
                 showSats = showSats,
-                // The layer is the only owner of what is drawn: the Setup switch decides
-                // whether the feed runs, not whether its markers are allowed to exist.
-                showAir = showAir,
                 showDrones = showDrones,
                 showMesh = showMesh,
                 showCells = showCells,

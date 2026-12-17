@@ -52,7 +52,7 @@ object MissionPresets {
                 commandSyncEnabled = true,
                 gpsEnabled = true,
                 offlineMode = false,
-                aircraftEnabled = true,
+                aircraftEnabled = false,
                 meshMqttEnabled = false,
                 meshCoreEnabled = false,
                 esp32Enabled = false,

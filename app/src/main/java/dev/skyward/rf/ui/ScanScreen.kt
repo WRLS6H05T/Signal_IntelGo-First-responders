@@ -194,7 +194,6 @@ fun ScanScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: ()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     StatCell("GPS", if (observer != null) "lock" else "none", Modifier.weight(1f), accent = if (observer != null) Sky.cyan else Sky.danger)
                     StatCell("Sats logged", counts.sats.toString(), Modifier.weight(1f), accent = Sky.logged)
-                    StatCell("Aircraft logged", counts.aircraft.toString(), Modifier.weight(1f), accent = Sky.logged)
                 }
             }
         }
@@ -323,7 +322,6 @@ fun ScanScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: ()
         item {
             SectionCard(title = "Sky capture", trailing = "${sky.drones.size} UAV") {
                 KeyValueRow("Satellites", "${sky.sats.size} in view")
-                KeyValueRow("Aircraft", "${sky.aircraft.size} in range")
                 KeyValueRow("Remote ID", "${sky.drones.size} drones")
                 KeyValueRow("Mesh nodes", "${sky.mesh.size} nodes")
                 Spacer(Modifier.height(8.dp))

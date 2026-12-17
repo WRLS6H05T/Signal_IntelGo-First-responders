@@ -26,7 +26,7 @@ in the field.
 
 A native Android app for live airspace + RF awareness, built around a **Wi-Fi / BLE war-driving recorder**.
 
-One screen shows what is above you: **satellites** (SGP4), **aircraft** (ADS-B), **drones**
+One screen shows what is above you: **satellites** (SGP4), **drones**
 (ASTM F3411 Remote ID over BLE) and **mesh nodes** (Meshtastic, plus **MeshCore** repeaters
 from WADAMESH firmware and the MQTT observer bridges). The recorder logs
 **Wi-Fi and BLE** as you drive, and the driven path is painted on a **5-colour red → green
@@ -87,8 +87,8 @@ the destination fix, so the path reads red where coverage was poor and green whe
 The scale is RdYlGn 5-class — the same palette used on wardriving maps, so it stays legible
 in daylight. Adjacent fixes are also drawn as dots at street zoom.
 
-**Layer colours:** satellites sky-blue `#38BDF8`, aircraft white `#F8FAFC`,
-drones pink `#F472B6`, mesh nodes green `#34D399`, MeshCore repeaters lime `#A3E635`.
+**Layer colours:** satellites sky-blue `#38BDF8`, drones pink `#F472B6`, mesh nodes green
+`#34D399`, MeshCore repeaters lime `#A3E635`.
 
 Mesh nodes that sit on the same spot - within about ten metres, which no zoom can separate -
 are drawn as one dish carrying the number of nodes it stands for (`×50`). Their cards say how
@@ -129,7 +129,7 @@ off it by their own altitude.
 
 | Zoom | What is drawn |
 | --- | --- |
-| ≥ 8.5 | everything: satellites, aircraft, drones, mesh nodes, cell towers, path |
+| ≥ 8.5 | everything: satellites, drones, mesh nodes, cell towers, path |
 | ≥ 4.2 | raster tiles and markers on the flat map |
 | < 4.2 | sphere only: graticule, continents, every marker riding the ball, no tiles |
 
@@ -148,12 +148,11 @@ its radius by its altitude, with a thin tether and a ground dot back to where it
 | --- | --- | --- |
 | Mesh node | on the ground | none, sits on the surface |
 | Drone | 120 m | barely perceptible |
-| Airliner | 11 km | clearly airborne, short tether |
 | LEO satellite | 400–1 200 km | well clear of the ball, long tether |
 | GEO satellite | 35 786 km | capped so it stays on screen |
 
-Altitude is compressed logarithmically — at true scale an airliner at 11 km would be 0.17 % of
-Earth's radius, i.e. invisible.
+Altitude is compressed logarithmically — at true scale a satellite's height would be hard to
+read against the ball.
 
 Markers are flat 2-D icons, one shape per kind of thing, drawn with solid colours only (no
 shaders — the whole catalogue is on screen at globe zoom):
@@ -161,7 +160,6 @@ shaders — the whole catalogue is on screen at globe zoom):
 | Marker | Icon |
 | --- | --- |
 | Satellite | body with two solar wings |
-| Aircraft | arrow along its track |
 | Mesh node | satellite dish |
 | MeshCore repeater | antenna mast with coverage arcs |
 | Cell tower | lattice tower with signal arcs |
@@ -173,8 +171,8 @@ toggle. Android never exposes mast coordinates, so a tower is pinned where it wa
 and stays there: the icon marks where you heard it, not a surveyed position. Nothing about the
 cellular network leaves the device.
 
-Nothing is hidden by zoom level: every satellite and every aircraft stays on the map, and the
-GPS marker stays put whenever location is on. Taps only reach entities on the near side of the
+Nothing is hidden by zoom level: every satellite stays on the map, and the GPS marker stays
+put whenever location is on. Taps only reach entities on the near side of the
 sphere, so you cannot select something drawn behind the globe.
 
 The continent outline is Natural Earth 110m land, simplified to 0.01° and bundled as a
@@ -187,7 +185,6 @@ The continent outline is Natural Earth 110m land, simplified to 0.01° and bundl
 | Layer | Source | Notes |
 | --- | --- | --- |
 | Satellites | CelesTrak `gp.php` element sets, propagated **on device** | Groups: stations, visual, weather, gps-ops, science, amateur. Cached 6 h on disk, so the map keeps moving offline. The ISS is always plotted, whatever the catalogue sampling does. |
-| Aircraft | `api.adsb.lol` point query around the observer | Free community feed, no API key. Radius configurable 10–250 nm. |
 | Drones | BLE ASTM F3411 **Remote ID** service data (`0xFFFA`) | Parsed locally: Basic ID, Location/Vector, System (operator position). Also flags Meshtastic advertisers. |
 | Mesh | Meshtastic JSON over MQTT (`ssl://mqtt.meshtastic.org:8883`) + BLE advertisers | Off by default; enable in Setup. Broker/topic/credentials are editable. |
 | MeshCore | Observer MQTT bridge (`meshcore/{IATA}/{device}/packets`) | Off by default, own broker and topic in Setup. Node adverts are decoded from their hex packets: role (repeater / room server / sensor / chat) and advertised position. Only adverts are decoded — nothing is decrypted and app traffic is ignored. |
@@ -206,9 +203,8 @@ code is minted per session and is never written to settings. The session is plai
 own LAN, the device allows one file client at a time (a browser page will refuse the app and
 vice versa), and only the paths the firmware marks readable are offered.
 
-Signal modelling: aircraft scores come from a 1090 MHz link budget (60 dBm EIRP −
-free-space path loss), satellites from elevation above the horizon, mesh nodes from LoRa SNR
-(or BLE RSSI when only heard locally).
+Signal modelling: satellite scores come from elevation above the horizon and mesh nodes from
+LoRa SNR (or BLE RSSI when only heard locally).
 
 **Satellite timing without network data files:** Orekit's UTC scale needs an IERS
 leap-second table. Instead the TLE epoch and the query time are both read as UTC wall-clock
@@ -258,8 +254,8 @@ the map's scale and the two meet where they agree on pixels per degree, so the c
 has nothing to jump. Layers are satellites propagated locally from CelesTrak element sets - the named groups plus
 `starlink` and `cubesat`, which is 11,080 objects, with `ALL` for CelesTrak's whole catalogue;
 above three thousand markers the shell is sampled in catalogue order and anything off screen is
-skipped, so eleven thousand satellites still turn with the globe - aircraft from api.adsb.lol's
-30 mile ring, the Wi-Fi and BLE the desk's own boards hear at the fix
+skipped, so eleven thousand satellites still turn with the globe - the Wi-Fi and BLE the desk's
+own boards hear at the fix
 the board reported, mesh nodes from the same Meshtastic and MeshCore MQTT brokers the app reads,
 and BLE Remote ID drones decoded by the app's own parser. **BOARD** is the console, **LOG** is what
 the session caught, and **SETUP** holds the observer, the feeds and the satellite groups.
@@ -334,7 +330,7 @@ saved drives, the USB share card and the WiGLE card are off the screen too. Thei
 in the app.
 
 2. **Setup** — the top row arranges the screen: **MERGED** (one list, one scroll), **STACKED**
-   or **SIDE BY SIDE**; then satellite groups, ADS-B radius, Meshtastic and MeshCore
+   or **SIDE BY SIDE**; then satellite groups, Meshtastic and MeshCore
    broker/topic, WADAMESH direct transfer (address + session code), basemap (dark or streets,
    both keyless OSM), weak-dot filter, logging radius, permission status.
 
@@ -374,7 +370,7 @@ change: it keeps its own INTEL dropdown.
 | Preset | What it does |
 | --- | --- |
 | **INCIDENT** | Fox hunt and team sync: command router on, peer link on, alert sounds on |
-| **SAR RECON** | Full 5-colour wardrive: radios and aircraft on, recording started, weak dots kept |
+| **SAR RECON** | Full 5-colour wardrive: radios on, recording started, weak dots kept |
 | **SILENT** | Low-RF and offline: radios, mesh, peer and router off, GPS and cached map only |
 
 Public WiGLE upload is off in all three. A drive stays on the team's own equipment until the
@@ -482,7 +478,7 @@ captures and the mission key. Wired copies in `Documents/SignalIntelGo` are not 
   signal reports, not coordinates, so they add hops rather than placement.
 - Recording stops when the app is stopped unless **Keep running** is armed in Setup. The mission service then holds GPS, logging and the peer link while the screen is off, at the cost of an ongoing notification.
 - The responder split (blue force against targets) is a label on a watch hit, not proof of who owns a radio. A hit is still a lead.
-- `api.adsb.lol`, OpenSky and OSM tiles are community services — respect their rate limits.
+- OpenSky and OSM tiles are community services — respect their rate limits.
 
 ---
 
@@ -510,7 +506,7 @@ captures and the mission key. Wired copies in `Documents/SignalIntelGo` are not 
 - `./gradlew :desktop:test` → **40 tests, 0 failures**: the desk's identity, band and session
   export, and the cable import - an export folder pulled twice without duplicating, a folder with
   no sessions, and adb's own device states and failure line.
-- Live feeds reachable at build time: CelesTrak HTTP 200, `api.adsb.lol` HTTP 200.
+- Live feeds reachable at build time: CelesTrak HTTP 200.
 
 Not verified: on-device runtime behaviour (no emulator or phone attached to this machine).
 Scanning, map rendering, the All-files grant and the public cable tree must be exercised on a real
@@ -640,10 +636,10 @@ volunteer servers, which is why the save is a neighbourhood rather than a countr
 ### Offline mode
 
 Setup -> **Offline** is the switch for when there is no network at all. With it on, the globe and
-the map draw the **GPS constellation and nothing else**: no aircraft, drones, mesh nodes, cell
+the map draw the **GPS constellation and nothing else**: no drones, mesh nodes, cell
 towers, ESP32 boards, watch hits, logged signals or drive path. The element sets are the ones
 already cached and the basemap is the tiles already saved, so nothing is downloaded and no feed
-is polled - the aircraft, mesh, peer and weather clients are stopped when it goes on and started
+is polled - the mesh, peer and weather clients are stopped when it goes on and started
 again when it goes off. The phone's own GPS keeps running, because the receiver is local.
 
 Only the GPS satellites are drawn, recognised by catalogue name (`GPS BIIR-2 (PRN 13)`,
@@ -782,7 +778,7 @@ Four things travel, the same way in both directions:
 | Wi-Fi and BLE sweeps | each phone's own radios, merged into both tables at the fix they were heard |
 | the GPS fix | the other phone's position while this one has none |
 | board intel | an ESP32 on one phone's cable is a radio on both |
-| logged entities | satellites, aircraft, drones, mesh nodes and watch hits, drawn cyan as the peer's catch |
+| logged entities | satellites, drones, mesh nodes and watch hits, drawn cyan as the peer's catch |
 
 The **PEER** card names the other phone, its screen role, its Wi-Fi/BLE totals, its GPS and
 cellular state, its board and whether it is recording, and how many entities it has shared. Its

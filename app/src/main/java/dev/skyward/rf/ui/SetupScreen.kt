@@ -52,7 +52,6 @@ import dev.skyward.rf.core.Units
 import dev.skyward.rf.meshcore.WadaTransfer
 import dev.skyward.rf.peer.PeerProtocol
 import dev.skyward.rf.scan.UsbBoards
-import dev.skyward.rf.sky.AircraftSource
 import dev.skyward.rf.ui.theme.Sky
 import kotlinx.coroutines.launch
 
@@ -156,36 +155,12 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                         }
                     }
                     item {
-                        SectionCard(title = "Aircraft", trailing = if (settings.aircraftEnabled) "on" else "off") {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("ADS-B via api.adsb.lol", color = Sky.text, fontSize = 13.sp)
-                                    Text("Community feed, no key needed", color = Sky.textDim, fontSize = 10.sp)
-                                }
-                                Switch(
-                                    checked = settings.aircraftEnabled,
-                                    onCheckedChange = { on -> c.settingsStore.update { it.copy(aircraftEnabled = on) } },
-                                )
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            // Fixed, not a dial: a contact past 30 miles is not overhead traffic and its
-                            // link estimate is noise, so it is neither plotted nor logged.
-                            Text(
-                                "Only aircraft inside " +
-                                    Units.distance(AircraftSource.RANGE_KM, settings.distanceUnit, 0) +
-                                    " are shown and logged",
-                                color = Sky.textDim,
-                                fontSize = 10.sp,
-                            )
-                        }
-                    }
-                    item {
                         SectionCard(title = "Location", trailing = if (settings.gpsEnabled) "on" else "off") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Phone GPS", color = Sky.text, fontSize = 13.sp)
                                     Text(
-                                        "Satellites, aircraft and watch hits need a fix",
+                                        "Satellites and watch hits need a fix",
                                         color = Sky.textDim,
                                         fontSize = 10.sp,
                                     )
@@ -198,7 +173,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "Off stops the receiver; the map keeps the last position it had. Everything " +
-                                    "that needs a fix - overhead satellites, ADS-B, a watch hit's placement - " +
+                                    "that needs a fix - overhead satellites, a watch hit's placement - " +
                                     "goes quiet until it is switched back on.",
                                 color = Sky.textDim,
                                 fontSize = 10.sp,
@@ -224,7 +199,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "On, the globe and the map draw the GPS constellation and nothing else - no " +
-                                    "aircraft, drones, mesh nodes, cell towers, ESP32 boards, watch hits, " +
+                                    "drones, mesh nodes, cell towers, ESP32 boards, watch hits, " +
                                     "logged signals or drive path. The element sets are the ones already " +
                                     "saved and the basemap is the tiles already cached, so no feed is asked " +
                                     "for and it works with no signal at all. An empty sky means the " +
@@ -486,8 +461,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                             // tick, which is the map rather than anything overhead.
                             Text(
                                 "Satellites within " + Units.distance(LOG_RADIUS_KM, settings.distanceUnit, 0) +
-                                    " are captured during a drive. Aircraft are the " +
-                                    Units.distance(AircraftSource.RANGE_KM, settings.distanceUnit, 0) + " set.",
+                                    " are captured during a drive.",
                                 color = Sky.textDim,
                                 fontSize = 11.sp,
                             )
@@ -518,7 +492,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Live satellites (CelesTrak + SGP4), aircraft (ADS-B), drones (ASTM F3411 Remote ID over BLE), " +
+                                "Live satellites (CelesTrak + SGP4), drones (ASTM F3411 Remote ID over BLE), " +
                                     "mesh nodes (Meshtastic), and on-device Wi-Fi/BLE war-driving.",
                                 color = Sky.textDim,
                                 fontSize = 11.sp,
@@ -831,7 +805,7 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                 Spacer(Modifier.height(10.dp))
                                 Text(
                                     "Only data crosses the link: each phone shares what it has caught " +
-                                        "- satellites, aircraft, drones, mesh nodes and watch hits - so both " +
+                                        "- satellites, drones, mesh nodes and watch hits - so both " +
                                         "maps carry both skies. Neither phone starts, stops, reconfigures or " +
                                         "speaks for the other.",
                                     color = Sky.textDim,

@@ -32,8 +32,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Owns the live picture: satellite propagation ticks, ADS-B polling, Remote ID + mesh
- * aggregation, and the optional capture of everything seen while a drive is recording.
+ * Owns the live picture: satellite propagation ticks, Remote ID + mesh aggregation, and the
+ * optional capture of everything seen while a drive is recording.
  */
 /**
  * Satellites are logged out to a fixed 150 km of ground distance, not a user-set radius: a
@@ -47,7 +47,6 @@ class AirspaceEngine(
     private val scope: CoroutineScope,
     private val settings: SettingsStore,
     private val sat: SatTracker,
-    private val aircraftSource: AircraftSource,
     private val cameraSource: CameraSource,
     private val kiwiSource: KiwiSource,
     /** Live dispatch calls: wrecks and medical emergencies, read from public CAD feeds. */
@@ -119,7 +118,6 @@ class AirspaceEngine(
     val loggedCounts: StateFlow<LoggedCounts> = _loggedCounts
 
     private var tickJob: Job? = null
-    private var aircraftJob: Job? = null
     private var cameraJob: Job? = null
     private var incidentJob: Job? = null
     private var started = false
@@ -127,8 +125,8 @@ class AirspaceEngine(
     /**
      * Whether a layer is on screen, so a feed nobody is looking at is not polled.
      *
-     * The camera ring is an Overpass read per pass and the aircraft feed is a network poll, so
-     * neither is asked for until the operator has switched the layer on.
+     * The camera ring is an Overpass read per pass, so it is not asked for until the operator
+     * has switched the layer on.
      */
     private fun layerOn(layer: Layer): Boolean = layer in layers.value
 
@@ -140,7 +138,6 @@ class AirspaceEngine(
         if (started) return
         started = true
         tickJob = scope.launch(Dispatchers.Default) { tickLoop() }
-        aircraftJob = scope.launch(Dispatchers.IO) { aircraftLoop() }
         cameraJob = scope.launch(Dispatchers.IO) { cameraLoop() }
         incidentJob = scope.launch(Dispatchers.IO) { incidentLoop() }
     }
@@ -148,7 +145,6 @@ class AirspaceEngine(
     fun stop() {
         started = false
         tickJob?.cancel()
-        aircraftJob?.cancel()
         cameraJob?.cancel()
         incidentJob?.cancel()
     }
@@ -383,65 +379,6 @@ class AirspaceEngine(
         }
     }
 
-    private suspend fun aircraftLoop() {
-        while (scope.isActive && started) {
-            val cfg = settings.current
-            val obs = observer.value
-            // Polled while the Setup switch is on, or while the map's AIR layer is: the layer
-            // alone is a reason to ask, and it is why an empty AIR row now fills itself.
-            if (!cfg.offlineMode && (cfg.aircraftEnabled || layerOn(Layer.AIRCRAFT)) && obs != null) {
-                // One fixed ring: 30 miles, the traffic that is actually overhead.
-                val result = aircraftSource.fetch(obs, cfg.aircraftEndpoint)
-                if (result.status.ok == true) {
-                    // A good answer is the whole live picture. Contacts the feed no longer
-                    // lists have left the ring or landed, so they leave the map: keeping the
-                    // old table made stale planes look like live traffic in the wrong place.
-                    val live = currentAircraft(result.aircraft, 400).map { a ->
-                        a.copy(logged = logged.contains(Layer.AIRCRAFT, a.hex))
-                    }
-                    // Every contact heard inside the ring becomes an entity straight away, not
-                    // only while a drive is recording.
-                    if (live.isNotEmpty()) {
-                        logged.logBatch(
-                            System.currentTimeMillis(),
-                            live.map { a ->
-                                LoggedRegistry.Sighting(
-                                    Layer.AIRCRAFT,
-                                    a.hex,
-                                    a.callSign.ifBlank { a.reg.ifBlank { a.hex } },
-                                    a.lat,
-                                    a.lon,
-                                    // The type designator is what a breakdown by aircraft can read;
-                                    // the emitter category only stands in when the feed sent no type.
-                                    a.type.ifBlank { a.category },
-                                )
-                            },
-                        )
-                    }
-                    _state.value = _state.value.copy(aircraft = live, acStatus = result.status)
-                } else {
-                    // A failed read is not a statement that the sky is empty. Keep the last
-                    // contacts and let the status line name the failure.
-                    _state.value = _state.value.copy(acStatus = result.status)
-                }
-            } else {
-                // Off means gone, not frozen. Leaving the last snapshot in state is what kept
-                // aeroplanes on the map with the layer switched off: nothing ever removed them.
-                _state.value = _state.value.copy(
-                    aircraft = emptyList(),
-                    acStatus = FeedStatus(
-                        false,
-                        if (cfg.offlineMode) "offline mode" else "aircraft off",
-                        System.currentTimeMillis(),
-                        0,
-                    ),
-                )
-            }
-            val interval = cfg.refreshAircraftMs.coerceAtLeast(5_000)
-            delay(interval)
-        }
-    }
-
     private companion object {
         /** Movement worth rewriting to the registry: above the precision grid of a map report. */
         const val MESH_MOVE_KM = 0.025
@@ -652,23 +589,6 @@ class AirspaceEngine(
             batch.add(LoggedRegistry.Sighting(Layer.SATELLITE, s.noradId, s.name, s.lat, s.lon))
             sats++
         }
-        var aircraft = 0
-        for (a in st.aircraft) {
-            // The same ring the map draws: only traffic inside it is captured.
-            if (a.distanceKm <= AircraftSource.RANGE_KM) {
-                batch.add(
-                    LoggedRegistry.Sighting(
-                        Layer.AIRCRAFT,
-                        a.hex,
-                        a.callSign.ifBlank { a.reg.ifBlank { a.hex } },
-                        a.lat,
-                        a.lon,
-                        a.type.ifBlank { a.category },
-                    ),
-                )
-                aircraft++
-            }
-        }
         val drones = st.drones.size
         st.drones.forEach { d ->
             val lat = d.lat
@@ -706,7 +626,7 @@ class AirspaceEngine(
             }
         }
         logged.logBatch(now, batch)
-        _loggedCounts.value = LoggedCounts(sats = sats, aircraft = aircraft, drones = drones, mesh = meshCount)
+        _loggedCounts.value = LoggedCounts(sats = sats, aircraft = 0, drones = drones, mesh = meshCount)
     }
 
     /** Manual "capture the sky" action, useful outside a drive. */
@@ -718,16 +638,3 @@ class AirspaceEngine(
     fun countsSnapshot(): LoggedCounts = _loggedCounts.value
 }
 
-/**
- * The live aircraft table from one feed answer.
- *
- * Only what that answer lists inside the 30 mile ring is kept: an aircraft the feed has stopped
- * reporting has left the ring or landed, and holding its last position on the map showed stale
- * planes as if they were still there. The list is deduplicated by ICAO hex, nearest first, and
- * capped so a long session cannot grow without bound.
- */
-internal fun currentAircraft(fresh: List<AircraftView>, cap: Int = 400): List<AircraftView> =
-    fresh.filter { it.distanceKm <= AircraftSource.RANGE_KM }
-        .distinctBy { it.hex }
-        .sortedBy { it.distanceKm }
-        .take(cap)
