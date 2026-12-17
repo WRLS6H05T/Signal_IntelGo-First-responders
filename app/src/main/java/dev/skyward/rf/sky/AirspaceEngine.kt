@@ -118,13 +118,6 @@ class AirspaceEngine(
     private val _loggedCounts = MutableStateFlow(LoggedCounts())
     val loggedCounts: StateFlow<LoggedCounts> = _loggedCounts
 
-    /**
-     * Every aircraft heard this session, keyed by ICAO hex. The feed only reports what is
-     * inside the current radius right now, so without this a plane blinks out the moment it
-     * leaves coverage or a poll fails - the map felt like it was losing traffic.
-     */
-    private val aircraftMemory = LinkedHashMap<String, AircraftView>()
-
     private var tickJob: Job? = null
     private var aircraftJob: Job? = null
     private var cameraJob: Job? = null
@@ -399,33 +392,41 @@ class AirspaceEngine(
             if (!cfg.offlineMode && (cfg.aircraftEnabled || layerOn(Layer.AIRCRAFT)) && obs != null) {
                 // One fixed ring: 30 miles, the traffic that is actually overhead.
                 val result = aircraftSource.fetch(obs, cfg.aircraftEndpoint)
-                val merged = mergeAircraft(result.aircraft, 400)
-                // Every contact heard inside the ring becomes an entity straight away, not
-                // only while a drive is recording. That is what keeps it on the map, haloed
-                // as logged, after it has flown back out of range.
-                val heard = merged.filter { it.distanceKm <= AircraftSource.RANGE_KM }
-                if (heard.isNotEmpty()) {
-                    logged.logBatch(
-                        System.currentTimeMillis(),
-                        heard.map { a ->
-                            LoggedRegistry.Sighting(
-                                Layer.AIRCRAFT,
-                                a.hex,
-                                a.callSign.ifBlank { a.reg.ifBlank { a.hex } },
-                                a.lat,
-                                a.lon,
-                                // The type designator is what a breakdown by aircraft can read;
-                                // the emitter category only stands in when the feed sent no type.
-                                a.type.ifBlank { a.category },
-                            )
-                        },
-                    )
+                if (result.status.ok == true) {
+                    // A good answer is the whole live picture. Contacts the feed no longer
+                    // lists have left the ring or landed, so they leave the map: keeping the
+                    // old table made stale planes look like live traffic in the wrong place.
+                    val live = currentAircraft(result.aircraft, 400).map { a ->
+                        a.copy(logged = logged.contains(Layer.AIRCRAFT, a.hex))
+                    }
+                    // Every contact heard inside the ring becomes an entity straight away, not
+                    // only while a drive is recording.
+                    if (live.isNotEmpty()) {
+                        logged.logBatch(
+                            System.currentTimeMillis(),
+                            live.map { a ->
+                                LoggedRegistry.Sighting(
+                                    Layer.AIRCRAFT,
+                                    a.hex,
+                                    a.callSign.ifBlank { a.reg.ifBlank { a.hex } },
+                                    a.lat,
+                                    a.lon,
+                                    // The type designator is what a breakdown by aircraft can read;
+                                    // the emitter category only stands in when the feed sent no type.
+                                    a.type.ifBlank { a.category },
+                                )
+                            },
+                        )
+                    }
+                    _state.value = _state.value.copy(aircraft = live, acStatus = result.status)
+                } else {
+                    // A failed read is not a statement that the sky is empty. Keep the last
+                    // contacts and let the status line name the failure.
+                    _state.value = _state.value.copy(acStatus = result.status)
                 }
-                _state.value = _state.value.copy(aircraft = merged, acStatus = result.status)
             } else {
                 // Off means gone, not frozen. Leaving the last snapshot in state is what kept
                 // aeroplanes on the map with the layer switched off: nothing ever removed them.
-                aircraftMemory.clear()
                 _state.value = _state.value.copy(
                     aircraft = emptyList(),
                     acStatus = FeedStatus(
@@ -439,29 +440,6 @@ class AirspaceEngine(
             val interval = cfg.refreshAircraftMs.coerceAtLeast(5_000)
             delay(interval)
         }
-    }
-
-    /**
-     * Fresh contacts replace their old entry in place; nothing is removed for leaving the ring.
-     * Only what was heard inside 30 miles enters the table, and once an aircraft is in it, it
-     * stays on the map at its last known position - a contact that crosses the boundary, or
-     * that the feed misses between polls, must not blink out of the picture.
-     *
-     * The cap is the only thing that ever removes anything, so a long session cannot grow
-     * without bound.
-     */
-    private fun mergeAircraft(fresh: List<AircraftView>, cap: Int): List<AircraftView> {
-        fresh.filter { it.distanceKm <= AircraftSource.RANGE_KM }
-            .forEach { aircraftMemory[it.hex] = it }
-        // Bound the growth on a long drive: insertion order means the oldest go first.
-        if (aircraftMemory.size > cap) {
-            aircraftMemory.keys.take(aircraftMemory.size - cap).forEach { aircraftMemory.remove(it) }
-        }
-        // Distance order matters now: the map plots only the nearest slice of an unbounded
-        // worldwide feed, so the list has to be sorted here rather than in the draw loop.
-        return aircraftMemory.values
-            .sortedBy { it.distanceKm }
-            .map { it.copy(logged = logged.contains(Layer.AIRCRAFT, it.hex)) }
     }
 
     private companion object {
@@ -739,3 +717,17 @@ class AirspaceEngine(
 
     fun countsSnapshot(): LoggedCounts = _loggedCounts.value
 }
+
+/**
+ * The live aircraft table from one feed answer.
+ *
+ * Only what that answer lists inside the 30 mile ring is kept: an aircraft the feed has stopped
+ * reporting has left the ring or landed, and holding its last position on the map showed stale
+ * planes as if they were still there. The list is deduplicated by ICAO hex, nearest first, and
+ * capped so a long session cannot grow without bound.
+ */
+internal fun currentAircraft(fresh: List<AircraftView>, cap: Int = 400): List<AircraftView> =
+    fresh.filter { it.distanceKm <= AircraftSource.RANGE_KM }
+        .distinctBy { it.hex }
+        .sortedBy { it.distanceKm }
+        .take(cap)

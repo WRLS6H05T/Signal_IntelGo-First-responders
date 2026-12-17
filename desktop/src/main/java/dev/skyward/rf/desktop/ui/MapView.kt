@@ -707,11 +707,12 @@ private fun DrawScope.drawMap(
             drawLine(Desk.text.copy(alpha = 0.18f), Offset(pt[0], pt[1]), at, 1f)
         }
         drawCircle(Desk.text, radius = 1.8.dp.toPx(), center = at)
+        // Track is degrees clockwise from north, and screen y grows downward.
         val heading = Math.toRadians(plane.trackDeg)
         drawLine(
             Desk.text.copy(alpha = 0.8f),
             at,
-            Offset(at.x + (cos(heading) * 6).toFloat(), at.y + (sin(heading) * 6).toFloat()),
+            Offset(at.x + (sin(heading) * 6).toFloat(), at.y - (cos(heading) * 6).toFloat()),
             strokeWidth = 1.2.dp.toPx(),
         )
     }

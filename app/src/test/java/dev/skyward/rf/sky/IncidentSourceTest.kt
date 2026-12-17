@@ -307,20 +307,17 @@ class IncidentSourceTest {
         val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
         }
-        val row = source.parseNational(
-            body,
-            LatLon(41.5868, -93.6091),
-            utc.parse("2026-12-04T18:00:00Z")!!.time,
-        ).single()
+        val row = source.parseNational(body, LatLon(41.5868, -93.6091)).single()
 
         assertEquals(utc.parse("2026-12-04T15:01:00Z")!!.time, row.at)
         assertEquals(utc.parse("2026-12-04T19:30:00Z")!!.time, row.clearsAt)
     }
 
     @Test
-    fun `a road closure whose own end time has passed is old, not live`() {
-        // TomTom's documented answer carries a closure that ended in April 2021 still marked
-        // present. Boaz, Alabama showed exactly that: one old road closure and nothing live.
+    fun `a present closure with a passed end time is kept, not dropped`() {
+        // TomTom keeps listing a road closure as present after the end time it gave for it.
+        // Dropping those rows emptied the traffic layer near Boaz, Alabama, so the closure
+        // stays and the card marks its end time as passed.
         val body = """
             {"incidents":[
               {"type":"Feature",
@@ -342,50 +339,16 @@ class IncidentSourceTest {
                              "startTime":"2026-12-04T17:00:00Z"}}
             ]}
         """.trimIndent()
-        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
-        }
 
-        val answer = source.parseNationalAnswer(
-            body,
-            LatLon(34.2009, -86.1669),
-            utc.parse("2026-12-04T18:00:00Z")!!.time,
-        )
+        val answer = source.parseNationalAnswer(body, LatLon(34.2009, -86.1669))
 
         assertTrue(answer.shapeOk)
-        assertEquals(listOf("live", "nodeadline"), answer.rows.map { it.id }.sorted())
-        assertEquals(2, answer.seen)
+        assertEquals(listOf("live", "nodeadline", "old"), answer.rows.map { it.id }.sorted())
+        assertEquals(3, answer.seen)
         assertEquals(1, answer.accidents)
-        assertEquals(1, answer.conditions)
-        assertEquals(1, answer.ended)
-        assertEquals("2 live, 1 accident, 1 road report, 1 ended dropped", answer.tally)
-    }
-
-    @Test
-    fun `an answer of only an ended closure reads as no live incidents`() {
-        val body = """
-            {"incidents":[
-              {"type":"Feature",
-               "geometry":{"type":"Point","coordinates":[-86.17,34.20]},
-               "properties":{"id":"old","iconCategory":8,
-                             "events":[{"description":"Closed"}],
-                             "endTime":"2026-12-04T17:00:00Z"}}
-            ]}
-        """.trimIndent()
-        val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
-        }
-
-        val answer = source.parseNationalAnswer(
-            body,
-            LatLon(34.2009, -86.1669),
-            utc.parse("2026-12-04T18:00:00Z")!!.time,
-        )
-
-        assertTrue(answer.rows.isEmpty())
-        assertEquals(0, answer.seen)
-        assertEquals(1, answer.ended)
-        assertEquals("no live incidents, 1 ended dropped", answer.tally)
+        assertEquals(2, answer.conditions)
+        assertEquals("3 live, 1 accident, 2 road reports", answer.tally)
+        assertTrue(answer.rows.first { it.id == "old" }.clearsAt > 0L)
     }
 
     /**
@@ -417,11 +380,7 @@ class IncidentSourceTest {
         val utc = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
         }
-        val row = source.parseNational(
-            body,
-            LatLon(41.5868, -93.6091),
-            utc.parse("2026-12-04T18:00:00Z")!!.time,
-        ).single()
+        val row = source.parseNational(body, LatLon(41.5868, -93.6091)).single()
 
         assertEquals(840, row.delayS)
         assertEquals(1_250, row.lengthM)
