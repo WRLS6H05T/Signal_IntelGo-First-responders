@@ -53,7 +53,29 @@ object MissionQr {
             EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
             EncodeHintType.CHARACTER_SET to "UTF-8",
         )
-        val bit = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, side, side, hints)
+        if (text.isBlank()) return emptyArray()
+        val bit = runCatching {
+            QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, side, side, hints)
+        }.getOrNull() ?: return emptyArray()
+        return Array(bit.height) { y -> BooleanArray(bit.width) { x -> bit.get(x, y) } }
+    }
+
+    /**
+     * The QR pattern at module resolution: one cell per dark or light module, quiet zone
+     * included. Drawing this is a few hundred rectangles; drawing the pixel-sized matrix the
+     * encoder returns was a quarter of a million rectangles per frame and froze the phone.
+     */
+    fun modules(text: String): Array<BooleanArray> {
+        if (text.isBlank()) return emptyArray()
+        val hints = mapOf(
+            EncodeHintType.MARGIN to 1,
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+            EncodeHintType.CHARACTER_SET to "UTF-8",
+        )
+        // A requested size of 1 makes ZXing return one pixel per module with no upscaling.
+        val bit = runCatching {
+            QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 1, 1, hints)
+        }.getOrNull() ?: return emptyArray()
         return Array(bit.height) { y -> BooleanArray(bit.width) { x -> bit.get(x, y) } }
     }
 }

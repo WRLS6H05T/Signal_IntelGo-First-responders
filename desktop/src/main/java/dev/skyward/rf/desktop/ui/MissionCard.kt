@@ -64,7 +64,7 @@ fun MissionCard(cfg: Settings, settings: DeskSettings) {
     // Encoded once per key, not once per frame: a QR encode inside the draw scope ran on every
     // redraw of the card.
     val matrix = remember(cfg.missionKey, cfg.responderTeam) {
-        key?.let { MissionQr.matrix(MissionQrPayload.encode(it, cfg.responderTeam), 512) }
+        key?.let { MissionQr.modules(MissionQrPayload.encode(it, cfg.responderTeam)) }
     }
 
     Text(

@@ -38,4 +38,13 @@ class MissionQrTest {
         assertTrue(matrix.size >= 64)
         assertTrue(matrix.any { row -> row.any { it } })
     }
+
+    @Test
+    fun modulesAreModuleSizedAndDrawable() {
+        val modules = MissionQr.modules("SIGINTEL1|A1|${MissionCrypto.encodeKey(MissionCrypto.newKey())}")
+        assertTrue(modules.size in 21..80)
+        assertTrue(modules.all { it.size == modules.size })
+        assertTrue(modules.any { row -> row.any { it } })
+        assertTrue(MissionQr.modules("").isEmpty())
+    }
 }

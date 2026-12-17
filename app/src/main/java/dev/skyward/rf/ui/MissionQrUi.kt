@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.zxing.BinaryBitmap
@@ -48,27 +49,54 @@ import dev.skyward.rf.fr.MissionQr
 import dev.skyward.rf.ui.theme.Sky
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** The mission QR as it is shown on the command laptop or the lead phone. */
+/**
+ * The mission QR as it is shown on the command laptop or the lead phone.
+ *
+ * The matrix is built off the main thread and every failure is contained: encoding on the
+ * draw path froze the screen while the dialog opened, and an exception there took the app
+ * down. While it builds, or if it fails, the box says so instead of blocking or crashing.
+ */
 @Composable
 fun MissionQrView(text: String, modifier: Modifier = Modifier) {
-    val matrix = remember(text) { MissionQr.matrix(text, 512) }
-    Canvas(
+    var matrix by remember(text) { mutableStateOf<Array<BooleanArray>?>(null) }
+    var failed by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(text) {
+        val built = withContext(Dispatchers.Default) {
+            runCatching { MissionQr.modules(text) }.getOrNull()
+        }
+        failed = built == null || built.isEmpty()
+        matrix = built?.takeIf { it.isNotEmpty() }
+    }
+    Box(
         modifier
             .background(Color.White)
             .padding(10.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        val n = matrix.size
-        if (n == 0) return@Canvas
-        val cell = size.minDimension / n
-        for (y in 0 until n) {
-            for (x in 0 until n) {
-                if (matrix[y][x]) {
-                    drawRect(
-                        color = Color.Black,
-                        topLeft = Offset(x * cell, y * cell),
-                        size = Size(cell + 0.5f, cell + 0.5f),
-                    )
+        val m = matrix
+        if (m == null) {
+            Text(
+                if (failed) "QR CODE FAILED" else "BUILDING CODE…",
+                color = Color.Black,
+                fontSize = 11.sp,
+            )
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                val n = m.size
+                val cell = size.minDimension / n
+                for (y in 0 until n) {
+                    for (x in 0 until n) {
+                        if (m[y][x]) {
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(x * cell, y * cell),
+                                size = Size(cell + 0.5f, cell + 0.5f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -129,13 +157,19 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .build()
                         analysis.setAnalyzer(executor) { proxy ->
-                            if (!found.get()) {
-                                decode(proxy)?.let { text ->
-                                    found.set(true)
-                                    preview.post { onResult(text) }
+                            try {
+                                if (!found.get()) {
+                                    // A bad frame must never escape the analyzer thread: an
+                                    // uncaught throw there ends the whole app.
+                                    val text = runCatching { decode(proxy) }.getOrNull()
+                                    if (text != null) {
+                                        found.set(true)
+                                        preview.post { runCatching { onResult(text) } }
+                                    }
                                 }
+                            } finally {
+                                proxy.close()
                             }
-                            proxy.close()
                         }
                         val view = Preview.Builder().build().also {
                             it.setSurfaceProvider(preview.surfaceProvider)
@@ -171,24 +205,32 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
 }
 
 @ExperimentalGetImage
-private fun decode(proxy: ImageProxy): String? {
+private fun decode(proxy: ImageProxy): String? = runCatching {
     val media = proxy.image ?: return null
     if (media.planes.isEmpty()) return null
     val plane = media.planes[0]
     val buffer = plane.buffer.duplicate()
+    val width = media.width
+    val height = media.height
+    val stride = plane.rowStride
+    // The luminance source needs one full stride per row. A frame whose buffer is shorter
+    // than that, or whose stride is under its width, is skipped rather than thrown on.
+    if (width <= 0 || height <= 0 || stride < width || dataLength(buffer) < stride * height) {
+        return null
+    }
     val data = ByteArray(buffer.remaining())
     buffer.get(data)
     val source = PlanarYUVLuminanceSource(
         data,
-        plane.rowStride,
-        media.height,
+        stride,
+        height,
         0,
         0,
-        media.width,
-        media.height,
+        width,
+        height,
         false,
     )
-    return runCatching {
-        QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
-    }.getOrNull()
-}
+    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+}.getOrNull()
+
+private fun dataLength(buffer: java.nio.ByteBuffer): Int = buffer.remaining()
