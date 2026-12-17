@@ -4,6 +4,7 @@ import dev.skyward.rf.core.LatLon
 import dev.skyward.rf.core.Layer
 import dev.skyward.rf.core.LoggedEntity
 import dev.skyward.rf.core.MeshNode
+import dev.skyward.rf.peer.PeerProtocol
 import dev.skyward.rf.sky.AirspaceEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -182,6 +183,25 @@ class MeshMarkerTest {
         )
         assertEquals(1, out.size)
         assertTrue(out[0].subtitle.startsWith("MeshCore"))
+    }
+
+    @Test
+    fun `a peer mesh node is hidden when the mesh layer is off`() {
+        val entity = PeerProtocol.Entity("MESH", "!peer", "Peer Roof", 51.5, -0.1)
+        fun peerMarkers(showMesh: Boolean) = buildMarkers(
+            sky = AirspaceEngine.SkyState(),
+            showSats = false,
+            showDrones = false,
+            showMesh = showMesh,
+            showCells = false,
+            showEsp32 = false,
+            showWatch = false,
+            distanceUnit = "km",
+            minScore = 20,
+            peerEntities = listOf(entity),
+        )
+        assertEquals(0, peerMarkers(showMesh = false).size)
+        assertEquals(1, peerMarkers(showMesh = true).size)
     }
 
     @Test

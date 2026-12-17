@@ -533,8 +533,10 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                     checked = settings.meshMqttEnabled,
                                     onCheckedChange = { on ->
                                         c.settingsStore.update { it.copy(meshMqttEnabled = on) }
+                                        // Both feeds share one source: restart both so turning
+                                        // Meshtastic off does not also stop MeshCore.
                                         c.mesh.stop()
-                                        if (on) c.mesh.start()
+                                        c.mesh.start()
                                     },
                                 )
                             }
@@ -1079,8 +1081,9 @@ private fun MeshConfig(c: Container, settings: Settings, transfer: WadaTransfer)
             c.settingsStore.update {
                 it.copy(meshBroker = broker, meshTopic = topic, meshUser = user, meshPass = pass)
             }
+            // Restart both feeds: MeshCore may be on while Meshtastic is off.
             c.mesh.stop()
-            if (c.settings.meshMqttEnabled) c.mesh.start()
+            c.mesh.start()
         }
         Text(
             "Public broker credentials are prefilled; use your own for a private mesh.",

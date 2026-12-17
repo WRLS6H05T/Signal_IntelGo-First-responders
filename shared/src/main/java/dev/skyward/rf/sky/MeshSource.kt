@@ -258,6 +258,9 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         publicCoreWanted = false
         publicCoreExecutor?.shutdownNow()
         publicCoreExecutor = null
+        // shutdownNow can drop a queued fetch before its finally block runs; without this
+        // reset, every later start finds the flag set and never fetches public nodes again.
+        publicFetchInFlight.set(false)
     }
 
     private fun maybeFetchPublicCoreNodes() {

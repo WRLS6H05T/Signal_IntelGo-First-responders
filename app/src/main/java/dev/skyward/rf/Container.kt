@@ -577,7 +577,10 @@ class Container(context: Context) {
                 // Aircraft is polled by the engine, which watches mapLayers itself.
                 else -> Unit
             }
-        } else if (layer == Layer.MESH && !settingsStore.state.value.meshMqttEnabled) {
+        } else if (layer == Layer.MESH &&
+            !settingsStore.state.value.meshMqttEnabled &&
+            !settingsStore.state.value.meshCoreEnabled
+        ) {
             // The layer was the only thing holding the broker open. A feed the Setup switch
             // owns keeps running: it was on before this tap and it is on after it.
             mesh.stop()
