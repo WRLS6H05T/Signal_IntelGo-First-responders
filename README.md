@@ -328,14 +328,23 @@ flashes a board - that is still `esptool` and `firmware/build.sh`.
    `MAPS ↗` hands the current view to your phone's own map app (Google Maps and friends, via a
    `geo:` intent) whenever you want real street detail — the app's own tiles stay for the
    tactical view, so nothing is downloaded twice.
-The menu has only these two entries. **Drive** and **Log** are off the menu while the wardrive
-side is reworked: the logged-entity registry, the saved drives, the USB share card and the
-WiGLE card are off the screen too. Their code stays in the app.
+The slide-out menu holds three entries: **Map**, **Setup** and **Fox Hunt**. **Drive** and
+**Log** are off the menu while the wardrive side is reworked: the logged-entity registry, the
+saved drives, the USB share card and the WiGLE card are off the screen too. Their code stays
+in the app.
 
 2. **Setup** — the top row arranges the screen: **MERGED** (one list, one scroll), **STACKED**
    or **SIDE BY SIDE**; then satellite groups, ADS-B radius, Meshtastic and MeshCore
    broker/topic, WADAMESH direct transfer (address + session code), basemap (dark or streets,
    both keyless OSM), weak-dot filter, logging radius, permission status.
+
+3. **Fox Hunt** — the search tab. It turns the phone's BLE and Wi-Fi radios into a tracking
+   aid: **START BLE + WIFI** starts both scans, the device list sorts the strongest signal
+   first, and tapping a device tracks it. The tracker shows the live level in dBm, a level bar,
+   the last readings as a strip, and whether the level is rising (**CLOSER**), falling
+   (**FURTHER**) or steady. Stop tracking to pick another device. The tab also holds the team
+   fox target: label, latitude, longitude, the broadcast switch, **SET TARGET**, and the range
+   and direction to every target the team has sent.
 
 Basemap tiles are cached on disk, so a drive area works again offline.
 
@@ -343,9 +352,12 @@ Basemap tiles are cached on disk, so a drive area works again offline.
 
 ## First responder edition
 
-The responder card at the top of Setup turns the rig into a team tool. The presets, the help
-button, the status buttons and the asks stay on show. The team setup (tag, key, broker and
-toggles) folds under **TEAM & LINKS**, and the fox target inputs fold under **FOX TARGET**.
+The Search and rescue card at the top of Setup turns the rig into a team tool. Its switch is
+off by default and is the only master switch: saving a tag, scanning the mission QR or
+applying a preset no longer turns it on, and an earlier install is put back to off once.
+The presets, the help button, the status buttons and the asks stay on show. The team setup
+(tag, key, broker and toggles) folds under **TEAM & LINKS**. The fox target inputs live in
+the **Fox Hunt** tab.
 
 ### Team on the map
 
@@ -388,9 +400,10 @@ The key is stored in the app's settings file on the phone. **PURGE MISSION DATA*
 
 Set a broker (`tcp://192.168.1.10:1883` on the vehicle or command router) and a topic prefix
 (`signalintel/v1`). The phone publishes its position every ten seconds, each watch hit once a
-minute and the active fox target, under `prefix/TEAM`. **SET TARGET** sends the fox place at
-once; the switch repeats it every ten seconds. Every phone then lists each fox with the range
-and the compass bearing from its own fix, so a searcher can walk to it. The desk's Setup has
+minute and the active fox target, under `prefix/TEAM`. **SET TARGET** in the Fox Hunt tab
+sends the fox place at once; the switch repeats it every ten seconds. Every phone then lists
+each fox with the range and the compass bearing from its own fix, so a searcher can walk to
+it. The desk's Setup has
 the same card: it subscribes, draws the same key as a QR, and lists the team, the hits and the
 fox targets.
 
@@ -644,8 +657,9 @@ map's **⇩** save button is hidden while it is on, since saving tiles is a down
 
 The tab bar is not a bar. Folded away nothing is reserved at all: the screen gets its full
 height and the only thing left is one square button in the bottom-right corner, the same size
-and border as the map's own buttons. Tap it for Map and Setup; choosing a tab folds it away
-again. The Drive and Log entries are off the menu while the wardrive side is reworked. The map's action stack and the scrolling screens leave that corner clear, so the
+and border as the map's own buttons. Tap it for Map, Setup and Fox Hunt; choosing a tab folds it
+away again. The Drive and Log entries are off the menu while the wardrive side is reworked. The
+map's action stack and the scrolling screens leave that corner clear, so the
 button never lands on top of a control.
 
 ## Clock and weather

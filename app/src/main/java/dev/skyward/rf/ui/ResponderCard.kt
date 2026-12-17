@@ -50,7 +50,6 @@ import dev.skyward.rf.Container
 import dev.skyward.rf.core.Allegiance
 import dev.skyward.rf.core.BlueForce
 import dev.skyward.rf.core.Settings
-import dev.skyward.rf.fr.FoxHunt
 import dev.skyward.rf.fr.MissionCrypto
 import dev.skyward.rf.fr.MissionPreset
 import dev.skyward.rf.fr.MissionQr
@@ -75,11 +74,11 @@ private fun teamColor(hex: String): Color = runCatching {
 }.getOrDefault(Sky.cyan)
 
 /**
- * The responder card: the master switch, the presets, the help button, the status and asks,
- * the roll call and the track export are always on show. The team setup (tag, key, broker and
- * toggles) and the fox target inputs fold away behind their own headers, so the card reads in
- * one screen while the shift is moving. The team's positions are not here: they are the
- * first responder listing in the corner of the map, where every phone can see them.
+ * The search-and-rescue card: the mode switch, the presets, the help button, the status and
+ * asks, the roll call and the track export are always on show. The team setup (tag, key, broker
+ * and toggles) folds away behind its own header, so the card reads in one screen while the
+ * shift is moving. The team's positions are not here: they are the team listing in the corner
+ * of the map, and the fox hunt lives in its own tab on the menu.
  */
 @Composable
 fun ResponderCard(c: Container, settings: Settings) {
@@ -87,8 +86,6 @@ fun ResponderCard(c: Container, settings: Settings) {
     val command by c.commandLink.state.collectAsState()
     val sky by c.airspace.state.collectAsState()
     val drive by c.wardrive.state.collectAsState()
-    val fix by c.location.fix.collectAsState()
-    val foxes by c.foxTargets.collectAsState()
     val colour = teamColor(settings.responderColor)
 
     // The times in the roll call and the fox list move while the card is open.
@@ -106,17 +103,12 @@ fun ResponderCard(c: Container, settings: Settings) {
     var notice by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
     var confirmPurge by remember { mutableStateOf(false) }
-    var openFox by remember { mutableStateOf(false) }
     var openLinks by remember { mutableStateOf(false) }
     var tag by remember(settings.responderTeam) { mutableStateOf(settings.responderTeam) }
     var broker by remember(settings.commandBroker) { mutableStateOf(settings.commandBroker) }
     var topic by remember(settings.commandTopic) { mutableStateOf(settings.commandTopic) }
     var user by remember(settings.commandUser) { mutableStateOf(settings.commandUser) }
     var pass by remember(settings.commandPass) { mutableStateOf(settings.commandPass) }
-    var foxLabel by remember(settings.foxLabel) { mutableStateOf(settings.foxLabel) }
-    var foxLat by remember(settings.foxLat) { mutableStateOf(settings.foxLat.toString()) }
-    var foxLon by remember(settings.foxLon) { mutableStateOf(settings.foxLon.toString()) }
-    var foxNotice by remember { mutableStateOf("") }
 
     val key = MissionCrypto.decodeKey(settings.missionKey)
     val blue = BlueForce.count(sky.watch, Allegiance.BLUE_FORCE)
@@ -298,112 +290,6 @@ fun ResponderCard(c: Container, settings: Settings) {
                 color = if (command.connected) Sky.mesh else Sky.textDim,
                 fontSize = 9.sp,
             )
-
-            DisclosureRow(
-                label = "FOX TARGET",
-                trailing = if (foxes.isEmpty()) "" else "${foxes.size}",
-                open = openFox,
-            ) { openFox = !openFox }
-            if (openFox) {
-                OutlinedTextField(
-                    value = foxLabel,
-                    onValueChange = { foxLabel = it.take(24) },
-                    label = { Text("Label", fontSize = 11.sp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = foxLat,
-                        onValueChange = { foxLat = it },
-                        label = { Text("Lat", fontSize = 11.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = foxLon,
-                        onValueChange = { foxLon = it },
-                        label = { Text("Lon", fontSize = 11.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Broadcast the target to the team",
-                        color = Sky.text,
-                        fontSize = 11.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = settings.foxActive,
-                        onCheckedChange = { on -> c.settingsStore.update { it.copy(foxActive = on) } },
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallAction("SET TARGET", Sky.warn) {
-                        val lat = foxLat.trim().toDoubleOrNull()
-                        val lon = foxLon.trim().toDoubleOrNull()
-                        if (lat == null || lon == null) {
-                            foxNotice = "NOT SENT — ENTER LAT AND LON"
-                        } else if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 ||
-                            (lat == 0.0 && lon == 0.0)
-                        ) {
-                            foxNotice = "NOT SENT — CHECK THE COORDINATES"
-                        } else {
-                            c.settingsStore.update {
-                                it.copy(
-                                    foxActive = true,
-                                    foxLabel = foxLabel.trim(),
-                                    foxLat = lat,
-                                    foxLon = lon,
-                                )
-                            }
-                            foxNotice = if (c.publishFox()) "FOX SENT" else "NOT SENT — NO BROKER"
-                        }
-                    }
-                }
-                if (foxNotice.isNotBlank()) {
-                    Text(
-                        foxNotice,
-                        color = if (foxNotice.startsWith("NOT SENT")) Sky.danger else Sky.mesh,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-            }
-            // The range list stays visible while a fox is out, whether or not the inputs are
-            // open: a searcher needs the distance, not the form.
-            if (foxes.isNotEmpty()) {
-                for (f in foxes.sortedByDescending { it.at }.take(4)) {
-                    val aim = fix?.let { FoxHunt.rangeAndBearing(it.lat, it.lon, f) }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            "FOX " + f.name.ifBlank { "target" },
-                            color = Sky.text,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            aim ?: "range unknown",
-                            color = aim?.let { Sky.warn } ?: Sky.textDim,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                        Text(
-                            TeamFreshness.ageLabel(f.at, now),
-                            color = Sky.textDim,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                }
-            }
 
             DisclosureRow(
                 label = "TEAM & LINKS",

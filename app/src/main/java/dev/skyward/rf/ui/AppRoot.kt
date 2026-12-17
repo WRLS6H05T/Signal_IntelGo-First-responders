@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -95,6 +96,7 @@ fun AppRoot(c: Container) {
     val tabs = listOf(
         Triple("Map", Icons.Filled.Place, 0),
         Triple("Setup", Icons.Filled.Settings, 1),
+        Triple("Fox Hunt", Icons.Filled.TrackChanges, 2),
     )
     val current = tabs[tab.coerceIn(0, tabs.lastIndex)]
 
@@ -106,7 +108,8 @@ fun AppRoot(c: Container) {
         ) {
             when (tab) {
                 0 -> MapScreen(c, Modifier.fillMaxSize())
-                else -> SetupScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
+                1 -> SetupScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
+                else -> FoxHuntScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
             }
 
             // The bar is a pop-out, not a strip carved out of the screen: it floats over what
