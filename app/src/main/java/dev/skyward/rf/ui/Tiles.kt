@@ -160,18 +160,22 @@ internal fun atlasPixel(colour: Int): Int {
     return (alpha shl 24) or (rgb and 0x00FFFFFF)
 }
 
+/** A tile's pixels recoloured to the atlas. Pure, so a JVM test can drive it without a Bitmap. */
+internal fun atlasPixels(src: IntArray, width: Int, height: Int): IntArray {
+    // The words are found first, while the ink is still darker than every tone the recolour
+    // would put it among.
+    val words = textMask(src, width, height)
+    return IntArray(src.size) { i -> if (words[i]) Atlas.LABEL else atlasPixel(src[i]) }
+}
+
 /** A tile recoloured to the atlas. Built once per tile, then cached by the store. */
 internal fun atlasTone(source: Bitmap): ImageBitmap {
     val w = source.width
     val h = source.height
     val px = IntArray(w * h)
     source.getPixels(px, 0, w, 0, 0, w, h)
-    // The words are found first, while the ink is still darker than every tone the recolour
-    // would put it among.
-    val words = textMask(px, w, h)
-    for (i in px.indices) px[i] = if (words[i]) Atlas.LABEL else atlasPixel(px[i])
     val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    out.setPixels(px, 0, w, 0, 0, w, h)
+    out.setPixels(atlasPixels(px, w, h), 0, w, 0, 0, w, h)
     return out.asImageBitmap()
 }
 
@@ -230,6 +234,24 @@ internal fun nightTone(source: Bitmap): ImageBitmap {
 private const val WORDS_BOX = 20
 
 /**
+ * How far apart two marks can sit and still be letters of one word.
+ *
+ * A thin "1" and the gap in "CH 11" or "US 431" can leave five pixels between one mark and the
+ * next; the old three-pixel gap missed those digits and left them dark on the shield.
+ */
+private const val WORDS_GAP = 5
+
+/**
+ * The smallest tinted word accepted: enough core pixels and enough height to be lettering.
+ *
+ * Anti-aliased road and shield edges leave two- or three-pixel tinted specks in a row; real
+ * shield labels and exit numbers are taller and hold more ink once grouped. Neutral words keep
+ * the older looser rule so a tiny street label still reads.
+ */
+private const val COLOURED_WORD_PIXELS = 12
+private const val COLOURED_WORD_HEIGHT = 5
+
+/**
  * Which pixels are the cartography's words, found by shape rather than by colour.
  *
  * Carto inks a street name in #333 and some names in #666, on a white halo. The halo is the only
@@ -238,6 +260,10 @@ private const val WORDS_BOX = 20
  * alone cannot: a railway's hatching, a boundary's dash-dot, a station's platform ticks and a
  * street's casing are the same neutral darks. Shape can - a letter is a small mark and a hatch is
  * a line - so dark neutral pixels are grouped into marks and only the small ones are words.
+ *
+ * Route shields and motorway exit numbers add tinted lettering: brown or olive on a pale shield
+ * and dark red on a red or pink motorway. [isDarkInk] accepts those inks as well, and tinted
+ * groups must be tall enough to be lettering because road edges also leave tiny tinted specks.
  *
  * Their anti-aliased edges are taken with them. Without that a one-pixel street name comes out as
  * a row of bright specks instead of a word, because only the darkest pixels of a thin stroke are
@@ -284,24 +310,42 @@ internal fun textMask(pixels: IntArray, width: Int, height: Int): BooleanArray {
         }
         if (tail < 2) continue
         if (x1 - x0 + 1 > WORDS_BOX || y1 - y0 + 1 > WORDS_BOX) continue
-        marks.add(Mark(x0, y0, x1, y1, queue.copyOf(tail)))
+        var coloured = false
+        for (k in 0 until tail) {
+            if (!isNeutral(pixels[queue[k]])) {
+                coloured = true
+                break
+            }
+        }
+        marks.add(Mark(x0, y0, x1, y1, queue.copyOf(tail), coloured))
     }
     // A letter belongs to a word. A hatch dash, a transit symbol or a lone tick stands by itself,
     // and lifting it would scatter bright specks over a map that has more important things on it.
     for (a in marks.indices) {
         val mark = marks[a]
         var grouped = false
+        var coloured = mark.coloured
+        var total = mark.pixels.size
+        var minY = mark.y0
+        var maxY = mark.y1
         for (b in marks.indices) {
             if (b == a) continue
             val other = marks[b]
             val dx = maxOf(0, maxOf(mark.x0 - other.x1, other.x0 - mark.x1))
             val dy = maxOf(0, maxOf(mark.y0 - other.y1, other.y0 - mark.y1))
-            if (maxOf(dx, dy) <= 3) {
+            if (maxOf(dx, dy) <= WORDS_GAP) {
                 grouped = true
-                break
+                if (other.coloured) coloured = true
+                total += other.pixels.size
+                if (other.y0 < minY) minY = other.y0
+                if (other.y1 > maxY) maxY = other.y1
             }
         }
-        if (grouped) for (i in mark.pixels) out[i] = true
+        if (!grouped) continue
+        if (coloured && (total < COLOURED_WORD_PIXELS || maxY - minY + 1 < COLOURED_WORD_HEIGHT)) {
+            continue
+        }
+        for (i in mark.pixels) out[i] = true
     }
     // The anti-aliased edge belongs to the word: without it a thin name is a row of specks. Only
     // one step out, and only the half-tones - the halo is as pale as the land and is left alone.
@@ -330,19 +374,57 @@ internal fun textMask(pixels: IntArray, width: Int, height: Int): BooleanArray {
     return out
 }
 
-/** One dark mark on the tile: its bounds, and the pixels it is made of. */
-private class Mark(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val pixels: IntArray)
-
-/** The core of a glyph: neutral and dark, the way Carto inks a name. */
-private fun isDarkInk(colour: Int): Boolean = isNeutral(colour) && luminance(colour) <= 105
+/** One dark mark on the tile: its bounds, the pixels it is made of, and whether it carries tint. */
+private class Mark(
+    val x0: Int,
+    val y0: Int,
+    val x1: Int,
+    val y1: Int,
+    val pixels: IntArray,
+    val coloured: Boolean,
+)
 
 /**
- * The anti-aliased edge of one: neutral, and no brighter than a halo over land still is.
+ * The core of a glyph: the dark ink Carto uses for map lettering.
+ *
+ * Neutral dark ink is the street-name ink. Route shields and exit numbers also use tinted ink:
+ * brown or olive on a pale shield, and dark red on a motorway. Those inks still keep blue as the
+ * weakest channel (or red leading with green and blue almost level) and stay darker than the
+ * fills around them; broad tinted road fills and casings are brighter or much wider and stay
+ * cartography.
+ */
+private fun isDarkInk(colour: Int): Boolean {
+    if (((colour ushr 24) and 0xFF) < 8) return false
+    if (isNeutral(colour)) return luminance(colour) <= 105
+    val r = (colour shr 16) and 0xFF
+    val g = (colour shr 8) and 0xFF
+    val b = colour and 0xFF
+    val spread = maxOf(r, g, b) - minOf(r, g, b)
+    val lum = luminance(colour)
+    if (spread < 25) return false
+    // Brown and olive shield lettering: blue is the weakest channel.
+    if (b <= minOf(r, g) && spread <= 80 && lum <= 155) return true
+    // Dark red exit numbers on a red or pink motorway: green and blue stay close together.
+    return r >= g && g - b >= -8 && spread <= 140 && lum <= 115
+}
+
+/**
+ * The anti-aliased edge of a glyph, neutral or tinted, and no brighter than its halo allows.
  *
  * The halo itself is left out on purpose. It is the same near-white as the land on a light tile,
  * so lifting it would paint a bright ring around every name instead of a name.
  */
-private fun isEdgeInk(colour: Int): Boolean = isNeutral(colour) && luminance(colour) <= 150
+private fun isEdgeInk(colour: Int): Boolean {
+    if (((colour ushr 24) and 0xFF) < 8) return false
+    if (isNeutral(colour)) return luminance(colour) <= 150
+    val r = (colour shr 16) and 0xFF
+    val g = (colour shr 8) and 0xFF
+    val b = colour and 0xFF
+    val spread = maxOf(r, g, b) - minOf(r, g, b)
+    val lum = luminance(colour)
+    if (b <= minOf(r, g) + 6 && spread <= 90 && lum <= 185) return true
+    return r >= g && g - b >= -10 && spread <= 140 && lum <= 170
+}
 
 /** True when a pixel is opaque and carries no hue. */
 private fun isNeutral(colour: Int): Boolean {

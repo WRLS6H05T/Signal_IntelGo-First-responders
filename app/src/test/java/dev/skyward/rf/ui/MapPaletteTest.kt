@@ -67,9 +67,10 @@ class MapPaletteTest {
 
     @Test
     fun `dark cartography is toned into the land, because colour cannot tell a word from a hatch`() {
-        // Carto's street names, route shields and exit numbers are #333; some names are #666.
-        // A railway's hatching and a boundary are those same neutrals, so the atlas tones every
-        // dark neutral into the land and the words are found by shape instead - see below.
+        // Carto's neutral street names are #333 and some names are #666. Route shields and exit
+        // numbers can be tinted instead and are handled by the shape test below. A railway's
+        // hatching and a boundary are those same neutrals, so the atlas tones every dark neutral
+        // into the land and the words are found by shape instead.
         assertEquals(rgb(Atlas.FAINT), rgb(atlasPixel(0xFF333333.toInt())))
         assertEquals(rgb(Atlas.FAINT), rgb(atlasPixel(0xFF666666.toInt())))
         assertEquals(rgb(Atlas.FAINT), rgb(atlasPixel(0xFF000000.toInt())))
@@ -98,6 +99,70 @@ class MapPaletteTest {
         assertFalse("a mark on its own stays cartography", textMask(lone, 12, 1)[5])
         // Land is never painted as a word, even beside one.
         assertFalse(words[0])
+    }
+
+    @Test
+    fun `tinted lettering on a road shield is re-inked in both palettes`() {
+        val w = 40
+        val h = 14
+        val shield = 0xFFF5D6CE.toInt() // a US route shield: pale pink plate
+        val px = IntArray(w * h) { shield }
+        val ink = 0xFF5F3730.toInt() // warm brown lettering from the shield
+        // Four letter strokes in a row, like "US 431", with gaps inside the word gap.
+        for (x in listOf(6, 7, 10, 11, 15, 16, 19, 20)) {
+            for (y in 3..9) px[y * w + x] = ink
+        }
+
+        val words = textMask(px, w, h)
+
+        assertTrue("the shield's lettering is a word", words[5 * w + 6])
+        assertTrue("the last digit is a word too", words[5 * w + 19])
+        assertFalse("the shield plate stays a plate", words[0])
+        val atlas = atlasPixels(px, w, h)
+        assertEquals(rgb(Atlas.LABEL), rgb(atlas[5 * w + 6]))
+        assertEquals(rgb(Atlas.ROAD), rgb(atlas[0]))
+        val night = nightPixels(px, w, h)
+        assertEquals(rgb(NightInk.LETTER), rgb(night[5 * w + 6]))
+        assertTrue(
+            "the sign stands clear of its dark plate",
+            ((night[5 * w + 6] shr 16) and 0xFF) - ((night[0] shr 16) and 0xFF) > 60,
+        )
+    }
+
+    @Test
+    fun `a dark red exit number on a motorway is re-inked`() {
+        val w = 36
+        val h = 14
+        val px = IntArray(w * h) { 0xFFE892A2.toInt() } // pink motorway fill
+        val ink = 0xFFAA3030.toInt() // dark red digits
+        for (x in listOf(6, 7, 12, 13)) {
+            for (y in 3..9) px[y * w + x] = ink
+        }
+
+        val words = textMask(px, w, h)
+
+        assertTrue("the first digit is a word", words[5 * w + 6])
+        assertTrue("the second digit is a word", words[5 * w + 12])
+        val atlas = atlasPixels(px, w, h)
+        assertEquals(rgb(Atlas.LABEL), rgb(atlas[5 * w + 6]))
+        assertEquals(rgb(Atlas.ROAD), rgb(atlas[0]))
+    }
+
+    @Test
+    fun `small tinted specks along a road are not lettering`() {
+        val w = 24
+        val h = 10
+        val px = IntArray(w * h) { 0xFFE892A2.toInt() } // pink motorway fill
+        // Two warm anti-aliased scuffs, the kind an anti-aliased road edge leaves behind.
+        val scuff = 0xFF91766D.toInt()
+        for (y in 4..5) {
+            for (x in listOf(3, 4, 7, 8)) px[y * w + x] = scuff
+        }
+
+        val words = textMask(px, w, h)
+
+        assertFalse("a short scuff is not a word", words[4 * w + 3])
+        assertFalse("nor is the one beside it", words[4 * w + 7])
     }
 
     @Test
