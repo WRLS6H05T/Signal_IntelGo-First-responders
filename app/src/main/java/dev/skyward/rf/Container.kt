@@ -101,6 +101,15 @@ class Container(context: Context) {
     val dataFolderPath: String get() = rootData.absolutePath
 
     val settingsStore = SettingsStore(FileStore(rootData))
+
+    init {
+        // The old MeshCore default broker carried no traffic. Move that saved address to
+        // the public broker that works; a custom address the operator typed is left alone.
+        if (settingsStore.current.meshCoreBroker.trim() == MeshSource.LEGACY_MESH_CORE_BROKER) {
+            settingsStore.update { it.copy(meshCoreBroker = MeshSource.DEFAULT_MESH_CORE_BROKER) }
+        }
+    }
+
     val settings get() = settingsStore.current
 
     val logged = LoggedRegistry(FileStore(File(rootData, "logged").apply { mkdirs() }))

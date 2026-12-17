@@ -1,6 +1,7 @@
 package dev.skyward.rf.sky
 
 import dev.skyward.rf.core.Settings
+import dev.skyward.rf.meshcore.MeshCore
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -205,6 +206,53 @@ class MeshIngestTest {
             meshBinaryTopics("msh/EU_868/2/json/Channel/USER"),
         )
         assertTrue(meshBinaryTopics("skyward/esp32/#").isEmpty())
+    }
+
+    @Test
+    fun `a public CoreScope node list places repeaters and rooms from their own positions`() {
+        val s = source()
+        val body = """
+            {"nodes":[
+              {"public_key":"aa11bb22cc33dd44ee55ff660011223344556677889900aabbccddeeff001122","name":"Ridge Rpt","role":"repeater","lat":34.123456,"lon":-86.654321,"last_heard":"2026-12-17T02:54:19Z"},
+              {"public_key":"bb11bb22cc33dd44ee55ff660011223344556677889900aabbccddeeff001122","name":"Room One","role":"room","lat":34.5,"lon":-86.5,"last_seen":"2026-12-17T02:54:19Z"},
+              {"public_key":"cc11bb22cc33dd44ee55ff660011223344556677889900aabbccddeeff001122","name":"Handheld","role":"companion","lat":34.9,"lon":-86.9},
+              {"public_key":"dd11bb22cc33dd44ee55ff660011223344556677889900aabbccddeeff001122","name":"No Pos","role":"repeater"},
+              {"public_key":"ee11bb22cc33dd44ee55ff660011223344556677889900aabbccddeeff001122","name":"Bad","role":"repeater","lat":0,"lon":0}
+            ]}
+        """.trimIndent()
+
+        val kept = s.ingestCoreNodesJson(body, observerLat = 32.0, observerLon = -81.0)
+
+        assertEquals(2, kept)
+        val rpt = s.nodesFlow.value.getValue("core:AA11BB22CC33DD44")
+        assertEquals("Ridge Rpt", rpt.name)
+        assertEquals(MeshCore.Role.REPEATER, rpt.role)
+        assertEquals("meshcore", rpt.source)
+        assertEquals(34.123456, rpt.lat ?: 0.0, 1e-7)
+        assertEquals(-86.654321, rpt.lon ?: 0.0, 1e-7)
+        assertEquals(
+            java.time.Instant.parse("2026-12-17T02:54:19Z").toEpochMilli(),
+            rpt.lastSeen,
+        )
+        assertEquals(MeshCore.Role.ROOM, s.nodesFlow.value.getValue("core:BB11BB22CC33DD44").role)
+        assertTrue(s.nodesFlow.value.keys.none { it.contains("CC11") })
+        assertTrue(s.nodesFlow.value.keys.none { it.contains("DD11") })
+        assertTrue(s.nodesFlow.value.keys.none { it.contains("EE11") })
+    }
+
+    @Test
+    fun `public node cap keeps the nearest nodes to the observer`() {
+        val s = source()
+        val body = """
+            {"nodes":[
+              {"public_key":"aa11bb22cc33dd44000000000000000000000000000000000000000000000001","name":"Far","role":"repeater","lat":40.0,"lon":-80.0},
+              {"public_key":"aa11bb22cc33dd44000000000000000000000000000000000000000000000002","name":"Near","role":"repeater","lat":32.01,"lon":-81.01}
+            ]}
+        """.trimIndent()
+
+        assertEquals(1, s.ingestCoreNodesJson(body, observerLat = 32.0, observerLon = -81.0, max = 1))
+
+        assertEquals("Near", s.nodesFlow.value.getValue("core:AA11BB22CC33DD44").name)
     }
 
     @Test

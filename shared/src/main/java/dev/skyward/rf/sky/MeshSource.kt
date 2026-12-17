@@ -7,6 +7,7 @@ import dev.skyward.rf.meshcore.MeshCore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -20,8 +21,17 @@ import org.eclipse.paho.client.mqttv3.MqttClient
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+
+/** One public CoreScope analyzer, with its map centre for choosing the nearest lists. */
+private data class PublicCoreAnalyzer(val host: String, val lat: Double, val lon: Double)
 
 /**
  * Mesh nodes (Meshtastic).
@@ -62,6 +72,23 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
     private val _coreStatus = MutableStateFlow(FeedStatus(null, "idle", 0L, 0))
     val mqttStatus: StateFlow<FeedStatus> = _mqttStatus
     val coreStatus: StateFlow<FeedStatus> = _coreStatus
+
+    // Public CoreScope node lists: repeaters and room servers with their own positions,
+    // read from community analyzers near the observer so a fresh start does not wait for
+    // a live advert that might be hours away.
+    private val publicCoreHttp by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+    @Volatile private var publicCoreWanted = false
+    @Volatile private var publicCoreExecutor: ExecutorService? = null
+    @Volatile private var lastCoreLat: Double? = null
+    @Volatile private var lastCoreLon: Double? = null
+    private val publicFetchInFlight = AtomicBoolean(false)
+    private val nextPublicFetchAt = AtomicLong(0L)
 
     // What actually arrived, not what was subscribed to. A clean session is discarded by the
     // broker whenever the link drops, so "connected" and "delivering" are two different facts,
@@ -207,8 +234,86 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
             }
         }
         coreClient = null
+        stopPublicCoreFeed()
         _mqttStatus.value = FeedStatus(null, "stopped", System.currentTimeMillis(), nodes.size)
         _coreStatus.value = FeedStatus(null, "stopped", System.currentTimeMillis(), nodes.size)
+    }
+
+    private fun effectiveMeshCoreBroker(configured: String): String {
+        val broker = configured.trim()
+        return if (broker == LEGACY_MESH_CORE_BROKER) DEFAULT_MESH_CORE_BROKER else broker
+    }
+
+    private fun startPublicCoreFeed() {
+        publicCoreWanted = true
+        if (publicCoreExecutor == null) {
+            publicCoreExecutor = Executors.newSingleThreadExecutor { r ->
+                Thread(r, "meshcore-public-nodes").apply { isDaemon = true }
+            }
+        }
+        maybeFetchPublicCoreNodes()
+    }
+
+    private fun stopPublicCoreFeed() {
+        publicCoreWanted = false
+        publicCoreExecutor?.shutdownNow()
+        publicCoreExecutor = null
+    }
+
+    private fun maybeFetchPublicCoreNodes() {
+        if (!publicCoreWanted) return
+        val lat = lastCoreLat ?: return
+        val lon = lastCoreLon ?: return
+        val now = System.currentTimeMillis()
+        if (now < nextPublicFetchAt.get()) return
+        if (!publicFetchInFlight.compareAndSet(false, true)) return
+        // A short retry after a failed read; a successful read sets the long interval.
+        nextPublicFetchAt.set(now + PUBLIC_CORE_RETRY_MS)
+        val exec = publicCoreExecutor
+        if (exec == null) {
+            publicFetchInFlight.set(false)
+            return
+        }
+        runCatching {
+            exec.execute {
+                var ok = false
+                try {
+                    ok = fetchPublicCoreNodes(lat, lon)
+                } catch (_: Throwable) {
+                    // A failed public read leaves the nodes already on the map in place.
+                } finally {
+                    if (ok) nextPublicFetchAt.set(System.currentTimeMillis() + PUBLIC_CORE_REFRESH_MS)
+                    publicFetchInFlight.set(false)
+                }
+            }
+        }.onFailure { publicFetchInFlight.set(false) }
+    }
+
+    private fun fetchPublicCoreNodes(lat: Double, lon: Double): Boolean {
+        val analyzers = PUBLIC_CORE_ANALYZERS
+            .sortedBy { OrbitMath.groundDistanceKm(lat, lon, it.lat, it.lon) }
+            .take(PUBLIC_CORE_NEAREST)
+        val adverts = ArrayList<MeshCore.Advert>()
+        var answered = false
+        for (a in analyzers) {
+            if (!publicCoreWanted) return answered
+            val request = Request.Builder()
+                .url("https://" + a.host + "/api/nodes?limit=1000")
+                .header("User-Agent", PUBLIC_CORE_UA)
+                .get()
+                .build()
+            val body = runCatching {
+                publicCoreHttp.newCall(request).execute().use { resp ->
+                    if (resp.isSuccessful) resp.body?.string() else null
+                }
+            }.getOrNull() ?: continue
+            answered = true
+            adverts += parseCoreScopeNodes(body)
+        }
+        if (adverts.isNotEmpty() && publicCoreWanted) {
+            ingestPublicAdverts(adverts, lat, lon, MAX_PUBLIC_CORE_NODES, System.currentTimeMillis())
+        }
+        return answered
     }
 
     /**
@@ -245,8 +350,11 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
             _coreStatus.value = FeedStatus(null, "observer bridge off", System.currentTimeMillis(), nodes.size)
             return
         }
+        startPublicCoreFeed()
         if (coreClient?.isConnected == true) return
-        val broker = cfg.meshCoreBroker.trim()
+        // The old default broker carried no MeshCore traffic. Treat that saved address as
+        // the public source without making every existing install edit Setup by hand.
+        val broker = effectiveMeshCoreBroker(cfg.meshCoreBroker)
         if (broker.isEmpty()) {
             _coreStatus.value = FeedStatus(false, "no observer broker", System.currentTimeMillis(), nodes.size)
             return
@@ -363,6 +471,7 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         snr: Double? = null,
         rssi: Double? = null,
         now: Long = System.currentTimeMillis(),
+        publishNow: Boolean = true,
     ) {
         if (advert.pubkey.isBlank()) return
         val key = "core:" + advert.pubkey.take(16)
@@ -397,7 +506,79 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                 else -> existing?.score ?: 50
             },
         )
+        if (publishNow) publish()
+    }
+
+    /** Parses one public CoreScope `/api/nodes` answer into positioned infrastructure adverts. */
+    fun parseCoreScopeNodes(text: String): List<MeshCore.Advert> {
+        val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            ?: return emptyList()
+        val rows = root["nodes"] as? JsonArray ?: return emptyList()
+        val out = ArrayList<MeshCore.Advert>(rows.size)
+        for (row in rows) {
+            val o = runCatching { row.jsonObject }.getOrNull() ?: continue
+            val pubkey = o.str("public_key")?.trim()?.takeIf { it.length >= 16 }
+                ?.uppercase(java.util.Locale.US) ?: continue
+            val role = when (o.str("role")?.trim()?.lowercase(java.util.Locale.US)) {
+                "repeater" -> MeshCore.Role.REPEATER
+                "room", "room_server", "room-server" -> MeshCore.Role.ROOM
+                "sensor" -> MeshCore.Role.SENSOR
+                // Handheld companions are personal nodes, not infrastructure; the live
+                // observer feed still adds them when their own adverts arrive.
+                else -> continue
+            }
+            val lat = o.num("lat") ?: continue
+            val lon = o.num("lon") ?: continue
+            if (!lat.isFinite() || !lon.isFinite()) continue
+            if (lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
+            if (lat == 0.0 && lon == 0.0) continue
+            val name = o.str("name")?.trim().orEmpty()
+            val at = parseIsoTime(o.str("last_heard") ?: o.str("last_seen"))
+            out.add(MeshCore.Advert(pubkey, name, role, lat, lon, at))
+        }
+        return out
+    }
+
+    /** Folds one public CoreScope node list into the mesh table. Returns nodes kept. */
+    fun ingestCoreNodesJson(
+        text: String,
+        observerLat: Double? = null,
+        observerLon: Double? = null,
+        max: Int = MAX_PUBLIC_CORE_NODES,
+        now: Long = System.currentTimeMillis(),
+    ): Int = ingestPublicAdverts(parseCoreScopeNodes(text), observerLat, observerLon, max, now)
+
+    private fun ingestPublicAdverts(
+        adverts: List<MeshCore.Advert>,
+        observerLat: Double?,
+        observerLon: Double?,
+        max: Int,
+        now: Long,
+    ): Int {
+        if (adverts.isEmpty()) return 0
+        val unique = LinkedHashMap<String, MeshCore.Advert>()
+        for (a in adverts) unique.putIfAbsent(a.pubkey.uppercase(java.util.Locale.US), a)
+        val ordered = if (observerLat != null && observerLon != null) {
+            unique.values.sortedBy {
+                OrbitMath.groundDistanceKm(observerLat, observerLon, it.lat ?: 0.0, it.lon ?: 0.0)
+            }
+        } else {
+            unique.values.sortedByDescending { it.at }
+        }
+        val kept = if (max > 0 && ordered.size > max) ordered.subList(0, max).toList() else ordered
+        for (a in kept) {
+            ingestCoreAdvert(a, now = a.at.takeIf { it > 0L } ?: now, publishNow = false)
+        }
         publish()
+        return kept.size
+    }
+
+    private fun parseIsoTime(text: String?): Long {
+        val s = text?.trim().orEmpty()
+        if (s.isEmpty()) return 0L
+        return runCatching {
+            java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli()
+        }.getOrDefault(0L)
     }
 
     /** Routes one MQTT payload: JSON from older gateways, protobuf from current ones. */
@@ -603,6 +784,9 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
 
     fun updateDistances(observerLat: Double?, observerLon: Double?) {
         if (observerLat == null || observerLon == null) return
+        lastCoreLat = observerLat
+        lastCoreLon = observerLon
+        maybeFetchPublicCoreNodes()
         var changed = false
         for ((k, n) in nodes) {
             // Hoisted because MeshNode is compiled in :shared; a smart cast would not cross
@@ -658,9 +842,49 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         return p.doubleOrNull ?: p.intOrNull?.toDouble() ?: p.contentOrNull?.trim()?.toDoubleOrNull()
     }
 
-    private companion object {
+    companion object {
         /** Meshtastic's finest position precision, in bits. */
         const val FULL_PRECISION_BITS = 32
+
+        /** Public MeshCore broker that carries live observer packets without a login. */
+        const val DEFAULT_MESH_CORE_BROKER = "tcp://mqtt1.okimesh.org:1883"
+
+        /** The old default, which carried no MeshCore traffic. Migrated to the new source. */
+        const val LEGACY_MESH_CORE_BROKER = "tcp://broker.hivemq.com:1883"
+
+        /** Cap on public analyzer nodes plotted at once, nearest to the observer first. */
+        const val MAX_PUBLIC_CORE_NODES = 400
+
+        private const val PUBLIC_CORE_NEAREST = 3
+        private const val PUBLIC_CORE_REFRESH_MS = 30 * 60_000L
+        private const val PUBLIC_CORE_RETRY_MS = 2 * 60_000L
+        private const val PUBLIC_CORE_UA = "Signal_IntelGo/1.0 (public MeshCore node map)"
+
+        /** Public CoreScope analyzers with the centre each community reports for its map. */
+        private val PUBLIC_CORE_ANALYZERS = listOf(
+            PublicCoreAnalyzer("analyzer.meshtexas.org", 30.2672, -97.7431),
+            PublicCoreAnalyzer("analyzer.gulfcoastmesh.org", 31.0, -95.5),
+            PublicCoreAnalyzer("analyzer.mc.flmesh.us", 27.75, -81.57),
+            PublicCoreAnalyzer("map.rflab.io", 43.0747, -89.3842),
+            PublicCoreAnalyzer("corescope.mspmesh.org", 44.9693, -93.1763),
+            PublicCoreAnalyzer("map.okimesh.org", 39.49, -84.2),
+            PublicCoreAnalyzer("cs.yoss.dev", 35.7796, -78.6382),
+            PublicCoreAnalyzer("corescope.rickelobe.com", 39.9526, -75.1652),
+            PublicCoreAnalyzer("corescope.timmins.net", 42.458, -83.024),
+            PublicCoreAnalyzer("analyzer.on8ar.eu", 50.9577, 4.5379),
+            PublicCoreAnalyzer("corescope.meshrheinland.de", 50.71, 7.05),
+            PublicCoreAnalyzer("analyzer.marwoj.net", 52.0, 19.5),
+            PublicCoreAnalyzer("analyzer.meshcore.cz", 49.7438, 15.3386),
+            PublicCoreAnalyzer("core.eastmesh.au", -37.45, 145.0),
+            PublicCoreAnalyzer("corescope.scotmesh.net", 56.8, -4.2),
+            PublicCoreAnalyzer("corescope.nemesh.uk", 54.9, -1.75),
+            PublicCoreAnalyzer("meshcore.atvirastinklas.lt", 55.2, 23.75),
+            PublicCoreAnalyzer("mc.flatuslifir.is", 64.19, -21.86),
+            PublicCoreAnalyzer("map.carinthiamesh.com", 46.68, 14.25),
+            PublicCoreAnalyzer("rf.rbit.se", 56.22, 12.8),
+            PublicCoreAnalyzer("meshview.dk", 56.16, 10.21),
+            PublicCoreAnalyzer("meshcore.meshat.se", 62.0, 15.0),
+        )
     }
 }
 
