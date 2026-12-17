@@ -48,6 +48,10 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
     private val nodes = ConcurrentHashMap<String, MeshNode>()
     private val names = ConcurrentHashMap<String, String>()
 
+    // Precision bits of each node's stored position. A map report carries whatever grid the
+    // node picked for the map, which can be much coarser than its own position packet.
+    private val positionBits = ConcurrentHashMap<String, Int>()
+
     private val _nodes = MutableStateFlow<Map<String, MeshNode>>(emptyMap())
     val nodesFlow: StateFlow<Map<String, MeshNode>> = _nodes
 
@@ -423,7 +427,11 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                 val lat = pos.lat ?: return
                 val lon = pos.lon ?: return
                 val snr = packet.snr ?: nodes[sender]?.snr ?: 0.0
-                applyPosition(sender, lat, lon, pos.altitudeM, snr, null, now)
+                applyPosition(
+                    sender, lat, lon, pos.altitudeM, snr, null, now,
+                    // An absent precision field on a position packet means its full fix.
+                    precisionBits = pos.precisionBits?.takeIf { it > 0 } ?: FULL_PRECISION_BITS,
+                )
             }
 
             MeshtasticWire.PORT_NODEINFO -> {
@@ -448,6 +456,9 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                         hops = null,
                         now = now,
                         name = name.ifBlank { null },
+                        // An absent precision on a map report is its coarsest case.
+                        precisionBits = report.precisionBits ?: 0,
+                        fromMapReport = true,
                     )
                 } else if (name.isNotBlank()) {
                     applyName(sender, name, null, now)
@@ -491,7 +502,12 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
                 if (!lat.isFinite() || !lon.isFinite()) return
                 if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return
                 val snr = root.num("snr") ?: 0.0
-                applyPosition(sender, lat, lon, payload.num("altitude")?.toInt(), snr, root.num("hops_away")?.toInt(), now)
+                val bits = payload.num("precision_bits")?.toInt()?.takeIf { it > 0 }
+                    ?: FULL_PRECISION_BITS
+                applyPosition(
+                    sender, lat, lon, payload.num("altitude")?.toInt(), snr,
+                    root.num("hops_away")?.toInt(), now, precisionBits = bits,
+                )
             }
 
             "telemetry" -> {
@@ -524,10 +540,24 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
         hops: Int?,
         now: Long,
         name: String? = null,
+        precisionBits: Int = FULL_PRECISION_BITS,
+        fromMapReport: Boolean = false,
     ) {
         val existing = nodes[sender]
         val nodeName = name ?: existing?.name ?: names[sender] ?: sender
         if (name != null) names[sender] = name
+        // A coarser map report must not move a pin the node already shared more precisely.
+        val heldBits = positionBits[sender]
+        if (fromMapReport && heldBits != null && precisionBits < heldBits &&
+            existing != null && existing.lat != null && existing.lon != null
+        ) {
+            nodes[sender] = existing.copy(name = nodeName, lastSeen = now)
+            publish()
+            return
+        }
+        if (fromMapReport || heldBits == null || precisionBits >= heldBits) {
+            positionBits[sender] = precisionBits
+        }
         nodes[sender] = MeshNode(
             id = sender,
             name = nodeName,
@@ -626,6 +656,11 @@ class MeshSource(private val settings: () -> dev.skyward.rf.core.Settings) {
     private fun JsonObject.num(key: String): Double? {
         val p = this[key] as? JsonPrimitive ?: return null
         return p.doubleOrNull ?: p.intOrNull?.toDouble() ?: p.contentOrNull?.trim()?.toDoubleOrNull()
+    }
+
+    private companion object {
+        /** Meshtastic's finest position precision, in bits. */
+        const val FULL_PRECISION_BITS = 32
     }
 }
 

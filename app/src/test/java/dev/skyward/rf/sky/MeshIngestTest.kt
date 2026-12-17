@@ -137,6 +137,41 @@ class MeshIngestTest {
     }
 
     @Test
+    fun `a coarser map report does not overwrite a more precise live position`() {
+        val s = source()
+        val precise = message { w ->
+            fixed32Field(w, 1, 341234567)
+            fixed32Field(w, 2, -861234567)
+            varintField(w, 23, 32)
+        }
+        s.ingestBinary(envelope(0x0a0b0c0d, 3, precise))
+
+        val report = message { w ->
+            stringField(w, 1, "Ridge Node")
+            fixed32Field(w, 9, 340000000)
+            fixed32Field(w, 10, -860000000)
+            varintField(w, 12, 14)
+        }
+        s.ingestBinary(envelope(0x0a0b0c0d, 73, report))
+
+        val kept = s.nodesFlow.value.getValue("!0a0b0c0d")
+        assertEquals(34.1234567, kept.lat ?: 0.0, 1e-7)
+        assertEquals(-86.1234567, kept.lon ?: 0.0, 1e-7)
+        assertEquals("Ridge Node", kept.name)
+
+        // A finer position still moves the node.
+        val finer = message { w ->
+            fixed32Field(w, 1, 345000000)
+            fixed32Field(w, 2, -865000000)
+            varintField(w, 23, 32)
+        }
+        s.ingestBinary(envelope(0x0a0b0c0d, 3, finer))
+        val moved = s.nodesFlow.value.getValue("!0a0b0c0d")
+        assertEquals(34.5, moved.lat ?: 0.0, 1e-7)
+        assertEquals(-86.5, moved.lon ?: 0.0, 1e-7)
+    }
+
+    @Test
     fun `an encrypted binary packet changes nothing`() {
         val s = source()
         val pkt = message { w ->
