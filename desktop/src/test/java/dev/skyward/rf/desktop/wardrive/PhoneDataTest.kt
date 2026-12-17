@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -110,6 +111,18 @@ class PhoneDataTest {
         assertEquals(before, copy.readText())
         assertNotNull(phone.settings)
         assertTrue("what the phone was set to must survive the read", phone.settings!!.aircraftEnabled)
+    }
+
+    @Test
+    fun `an empty pull does not wipe the copy the desk already holds`() {
+        val home = Files.createTempDirectory("phone-empty").toFile()
+        val phone = PhoneData(home)
+        phone.adopt(pulled(home, signal("aa", -48)))
+        val empty = File(home, "usb-pull-empty/data").apply { mkdirs() }
+        File(empty, "signals").mkdirs()
+
+        assertNull(phone.adopt(empty))
+        assertEquals(listOf("aa"), phone.signals.map { it.address })
     }
 
     @Test

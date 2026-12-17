@@ -45,6 +45,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.skyward.rf.Container
 import dev.skyward.rf.core.LOG_RADIUS_KM
 import dev.skyward.rf.core.Settings
@@ -53,6 +58,8 @@ import dev.skyward.rf.meshcore.WadaTransfer
 import dev.skyward.rf.peer.PeerProtocol
 import dev.skyward.rf.scan.UsbBoards
 import dev.skyward.rf.ui.theme.Sky
+import dev.skyward.rf.wardrive.CableStorage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -717,6 +724,22 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                 else -> "off"
                             },
                         ) {
+                            val usbContext = LocalContext.current
+                            var usbAllowed by remember { mutableStateOf(CableStorage.allowed(usbContext)) }
+                            val usbLifecycle = LocalLifecycleOwner.current.lifecycle
+                            DisposableEffect(usbLifecycle) {
+                                val observer = LifecycleEventObserver { _, event ->
+                                    if (event == Lifecycle.Event.ON_RESUME) {
+                                        usbAllowed = CableStorage.allowed(usbContext)
+                                    }
+                                }
+                                usbLifecycle.addObserver(observer)
+                                onDispose { usbLifecycle.removeObserver(observer) }
+                            }
+                            val legacyUsb = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestPermission(),
+                            ) { granted -> usbAllowed = granted }
+                            val usbScope = rememberCoroutineScope()
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("Share scans and intel over BLE", color = Sky.text, fontSize = 13.sp)
@@ -742,8 +765,8 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                     Text(
                                         "Writes every drive to Documents/SignalIntelGo, which a PC and a " +
                                             "file manager can both open, and takes a drive left in its " +
-                                            "incoming folder or dropped beside the drives. Allow file access " +
-                                            "on the Log tab's USB card once. Works with the link off.",
+                                            "incoming folder or dropped beside the drives. Press ALLOW FILE " +
+                                            "ACCESS below once. Works with the link off.",
                                         color = Sky.textDim,
                                         fontSize = 10.sp,
                                     )
@@ -752,12 +775,26 @@ fun SetupScreen(c: Container, modifier: Modifier = Modifier, onFixPermissions: (
                                     checked = settings.usbShareEnabled,
                                     onCheckedChange = { on ->
                                         c.settingsStore.update { it.copy(usbShareEnabled = on) }
-                                        // Switched on writes what is already recorded, rather than
-                                        // waiting for the next drive to close. Switched off stops
-                                        // the writes at once and leaves the files that are there.
-                                        if (on) c.usbExport.export()
+                                        // Switched on writes what is already recorded and takes any
+                                        // drive already waiting, off the UI thread. Switched off
+                                        // stops the writes at once and leaves the files there.
+                                        if (on) usbScope.launch(Dispatchers.IO) {
+                                            c.usbExport.export()
+                                            c.takeCable()
+                                        }
                                     },
                                 )
+                            }
+                            if (settings.usbShareEnabled && !usbAllowed) {
+                                Spacer(Modifier.height(6.dp))
+                                SmallAction("ALLOW FILE ACCESS", Sky.cyan) {
+                                    val permission = CableStorage.legacyPermission()
+                                    if (permission != null) {
+                                        legacyUsb.launch(permission)
+                                    } else {
+                                        CableStorage.grant(usbContext)
+                                    }
+                                }
                             }
                             Spacer(Modifier.height(10.dp))
                             Text("SHARING WITH", style = SkywardThemeLabel(), color = Sky.textDim)

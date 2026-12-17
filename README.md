@@ -824,16 +824,18 @@ folder.
 The Log tab's **USB share** card named every folder in play - `out · …/wardrives` for this phone's
 drives, and one `in · …/incoming` line per folder it reads - with how many drives this phone holds;
 **WRITE FILES NOW** rewrote them. That card is off the screen while the wardrive side is reworked;
-the folders below are still written as a drive closes and read when the app starts. `Documents` is public storage: a computer in **File transfer** mode shows the
+the folders below are still written as a drive closes and read when the app starts or when the
+Setup cable switch is turned on. `Documents` is public storage: a computer in **File transfer** mode shows the
 folder, one handset browsing the other over MTP shows it, and
 `adb pull /sdcard/Documents/SignalIntelGo` always works. Until the grant below is given the app
 uses its own `Android/data/dev.skyward.rf.responders/files/SignalIntelGo` instead, which Android 11 hides from
 MTP and from file managers - the reason a drive written there reached nothing.
 
 **One grant.** Reading a drive back needs it, because the system does not let an app read files
-another device put in shared storage without one: **ALLOW FILE ACCESS** on the USB card opens
-Android's *All files access* screen on Android 11 and newer, or asks for the storage permission
-below that. Without it the card says so, and a drive copied into `Documents` cannot be read.
+another device put in shared storage without one: **ALLOW FILE ACCESS** on the Setup -> **Two devices**
+card opens Android's *All files access* screen on Android 11 and newer, or asks for the storage
+permission below that. Without it the button stays there, and a drive copied into `Documents`
+cannot be read.
 
 Both halves are one switch: Setup -> **Two devices** -> **Recorded drives over the USB cable**. On
 is the default; off writes nothing into shared storage and imports nothing out of it, and leaves
@@ -984,7 +986,7 @@ Internal storage/Android/data/dev.skyward.rf.responders/files/data
 
 Every drive is also mirrored, as it closes, into `Documents/SignalIntelGo/wardrives` - the same
 session JSON, in the folder a cable and the desk's `adb` pull can both reach - or, before the
-All-files grant, into the app's own `Android/data/dev.skyward.rf/files/SignalIntelGo/wardrives`,
+All-files grant, into the app's own `Android/data/dev.skyward.rf.responders/files/SignalIntelGo/wardrives`,
 which no cable can see on Android 11 and newer. It is a copy for sharing, not the recording: the
 `data` folder above stays the truth.
 

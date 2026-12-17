@@ -69,12 +69,17 @@ class PhoneData(home: File) {
      */
     fun adopt(pulled: File): Summary? {
         if (!pulled.isDirectory) return null
+        // A failed or empty pull must not wipe the copy this desk already holds.
+        val present = ITEMS.filter { item ->
+            val file = File(pulled, item)
+            file.isFile || (file.isDirectory && file.walkTopDown().any { it.isFile })
+        }
+        if (present.isEmpty()) return null
         dir.deleteRecursively()
         dir.mkdirs()
         var any = false
-        for (item in ITEMS) {
+        for (item in present) {
             val from = File(pulled, item)
-            if (!from.exists()) continue
             if (runCatching { from.copyRecursively(File(dir, item), overwrite = true) }.getOrDefault(false)) {
                 any = true
             }
