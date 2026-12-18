@@ -12,9 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -112,34 +114,36 @@ fun AppRoot(c: Container) {
                 else -> FoxHuntScreen(c, Modifier.fillMaxSize(), onFixPermissions = request)
             }
 
-            // The bar is a pop-out, not a strip carved out of the screen: it floats over what
+            // The menu is a pop-out, not a strip carved out of the screen: it floats over what
             // is underneath, built like the map's own cards, and folds back to the one square
-            // button. Each choice carries its word beside its icon, and the whole row is the
-            // target, so tapping the icon or the word selects it.
+            // button. The choices stack vertically so every entry stays visible on narrow
+            // screens and at large font sizes; a single row squeezed the last entries off the
+            // edge and hid Fox Hunt. Each choice carries its word beside its icon, and the
+            // whole row is the target, so tapping the icon or the word selects it.
             if (barOpen) {
-                Row(
-                    // Anchored at the corner the folded button sits in, so the bar opens out
-                    // from there and stays only as wide as its own words - centring it made
-                    // the whole strip jump to the middle of the screen for four short labels.
+                Column(
+                    // Anchored at the corner the folded button sits in, so the menu opens out
+                    // from there and stays only as wide as its own words.
                     Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 10.dp, bottom = 10.dp)
+                        .width(IntrinsicSize.Max)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Sky.surface.copy(alpha = 0.97f))
                         .border(1.dp, Sky.outline, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     tabs.forEach { (label, icon, index) ->
-                        BottomTab(label, icon, tab == index) {
+                        BottomTab(label, icon, tab == index, Modifier.fillMaxWidth()) {
                             tab = index
                             barOpen = false
                         }
                     }
                     Box(
                         Modifier
-                            .size(34.dp)
+                            .fillMaxWidth()
+                            .height(28.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { barOpen = false },
                         contentAlignment = Alignment.Center,
@@ -176,11 +180,17 @@ fun AppRoot(c: Container) {
 }
 
 @Composable
-private fun BottomTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun BottomTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val color = if (selected) Sky.cyan else Sky.textDim
     // Icon and word are one target: the row is what is clickable, so either one selects it.
     Row(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(11.dp))
             .background(if (selected) Sky.cyan.copy(alpha = 0.10f) else Sky.surface)
             .clickable(onClick = onClick)
@@ -189,6 +199,6 @@ private fun BottomTab(label: String, icon: ImageVector, selected: Boolean, onCli
     ) {
         Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(5.dp))
-        Text(label, fontSize = 11.sp, color = color)
+        Text(label, fontSize = 11.sp, color = color, maxLines = 1, softWrap = false)
     }
 }
