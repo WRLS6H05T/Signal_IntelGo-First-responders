@@ -1457,7 +1457,7 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
             // only takes space. A feed that is on does get one even
             // with nothing in it, because "connected and silent" must not look like "off".
             val meshFeedOn = sky.mesh.isNotEmpty() || sky.meshStatus.ok == true ||
-                settings.meshMqttEnabled || settings.meshCoreEnabled
+                settings.meshMqttEnabled || settings.meshCoreEnabled || settings.wadaLinkEnabled
             // The card belongs to the MESH layer: a feed switched off in Setup has no card
             // here, however much the engine happens to be holding.
             if (meshFeedOn && showMesh) StatusCard(
@@ -1522,6 +1522,14 @@ fun MapScreen(c: Container, modifier: Modifier = Modifier) {
                 if (settings.meshCoreEnabled) {
                     Text(
                         "core " + settings.meshCoreBroker + "  " + settings.meshCoreTopic,
+                        color = Sky.textDim,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                    )
+                }
+                if (settings.wadaLinkEnabled) {
+                    Text(
+                        "radio " + settings.wadaHost.ifBlank { "(no address)" } + "  port 5000",
                         color = Sky.textDim,
                         fontSize = 9.sp,
                         maxLines = 1,
